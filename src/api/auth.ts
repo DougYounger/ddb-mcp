@@ -81,6 +81,25 @@ export async function getUserId(): Promise<number | null> {
   return isNaN(parsed) ? null : parsed;
 }
 
+const NAME_IDENTIFIER_CLAIM = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier";
+
+/**
+ * The signed-in user's numeric ID. Uses the User.ID cookie when stored,
+ * otherwise reads the nameidentifier claim from the cobalt token (JWT payload).
+ */
+export async function getCurrentUserId(): Promise<number | null> {
+  const fromCookie = await getUserId();
+  if (fromCookie !== null) return fromCookie;
+  try {
+    const token = await getCobaltToken();
+    const payload = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"));
+    const parsed = parseInt(String(payload[NAME_IDENTIFIER_CLAIM]), 10);
+    return isNaN(parsed) ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
 const COBALT_TOKEN_URL = "https://auth-service.dndbeyond.com/v1/cobalt-token";
 
 interface CobaltTokenResponse {
