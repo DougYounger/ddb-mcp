@@ -44,7 +44,7 @@ import {
   updateDescription,
 } from "./tools/character.js";
 import { listCampaigns, getCampaignCharacters } from "./tools/campaign.js";
-import { listLibrary, readBook } from "./tools/library.js";
+import { listLibrary, readBook, searchBook } from "./tools/library.js";
 import {
   searchSpells,
   getSpell,
@@ -754,6 +754,18 @@ export function createMcpServer(options: CreateMcpServerOptions = {}): {
         offset: params.offset,
         maxChars: params.max_chars,
       })
+  );
+
+  server.tool(
+    "search_book",
+    "Search one sourcebook you own for a word or phrase. Returns short snippets with chapter/section ids to pass to read_book (never whole chapters).",
+    {
+      book: z.string().describe("Book slug from list_library, e.g. 'scag'"),
+      query: z.string().min(3).describe("Text to find (case-insensitive, at least 3 characters)"),
+      max_results: z.coerce.number().int().min(1).max(25).optional().describe("Max snippets to return (default 10)"),
+    },
+    READ_ONLY,
+    async (params) => searchBook(client, { book: params.book, query: params.query, maxResults: params.max_results })
   );
 
   // Register reference tools - spells

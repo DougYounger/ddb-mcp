@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { listLibrary, readBook, parseLibrary, parseToc, sliceSection, renderChapterBlocks } from "../../src/tools/library.js";
+import { listLibrary, readBook, searchBook, findHits, parseLibrary, parseToc, sliceSection, renderChapterBlocks } from "../../src/tools/library.js";
 import { DdbClient } from "../../src/api/client.js";
+import { HttpError } from "../../src/resilience/index.js";
 
 const libraryHtml = `
 <html><body>
@@ -159,5 +160,62 @@ describe("library tools", () => {
   it("reports empty chapter content", async () => {
     getText.mockResolvedValue("<html><body>nothing</body></html>");
     expect(text(await readBook(client, { book: "scag", chapter: "x" }))).toContain("No readable content");
+  });
+});
+
+const captionHeadingHtml = `<div class="p-article-content">
+  <h3 id="Gods">Gods</h3><p>Intro.</p>
+  <table><caption><h4 id="DwarvenPantheon">The Dwarven Pantheon</h4></caption>
+    <thead><tr><th>Deity</th><th>Domain</th></tr></thead>
+    <tbody><tr><td>Moradin</td><td>Creation</td></tr></tbody></table>
+  <h3 id="After">After</h3><p>Later.</p></div>`;
+
+describe("table caption headings", () => {
+  it("exposes a heading placed inside a table caption as its own section", () => {
+    const blocks = renderChapterBlocks(captionHeadingHtml);
+    const sec = sliceSection(blocks, "DwarvenPantheon")!;
+    expect(sec.map((b) => b.text)).toEqual(["The Dwarven Pantheon", "| Deity | Domain |\n| --- | --- |\n| Moradin | Creation |"]);
+  });
+});
+
+describe("friendly errors and search", () => {
+  const text = (r: { content: { text: string }[] }) => r.content[0].text;
+
+  it("turns a 404 into a readable message", async () => {
+    const client = { getText: vi.fn().mockRejectedValue(new HttpError("nope", 404)) } as unknown as DdbClient;
+    expect(text(await readBook(client, { book: "zzz" }))).toContain('Could not open book "zzz" (404)');
+    expect(text(await searchBook(client, { book: "zzz", query: "moradin" }))).toContain("Could not open book");
+  });
+
+  it("findHits returns snippets with the nearest section", () => {
+    const blocks = renderChapterBlocks(chapterHtml);
+    const hits = findHits(blocks, "welcome", "alliance text");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ chapter: "welcome", section: "Alliance" });
+  });
+
+  it("searchBook scans chapters, caps results and never returns full chapters", async () => {
+    const chapterBody = (word: string) =>
+      `<div class="p-article-content"><h2 id="S">Sec</h2><p>${"x ".repeat(300)}Moradin ${word} ${"y ".repeat(300)}</p><p>Moradin again</p></div>`;
+    const getText = vi.fn(async (url: string) => {
+      if (url.endsWith("/sources/dnd/b")) return '<a href="/sources/b/one">One</a><a href="/sources/b/two">Two</a>';
+      return chapterBody(url.endsWith("one") ? "first" : "second");
+    });
+    const client = { getText } as unknown as DdbClient;
+    const out = text(await searchBook(client, { book: "b", query: "moradin", maxResults: 3 }));
+    expect(out).toContain("4 match(es)");
+    expect(out).toContain("showing 3");
+    expect(out).toContain("one#S (Sec)");
+    expect(out).toContain("1 more not shown");
+    expect(out.length).toBeLessThan(2000);
+  });
+
+  it("searchBook validates input and reports no matches", async () => {
+    const getText = vi.fn(async (url: string) =>
+      url.endsWith("/sources/dnd/b") ? '<a href="/sources/b/one">One</a>' : '<div class="p-article-content"><p>nothing</p></div>');
+    const client = { getText } as unknown as DdbClient;
+    expect(text(await searchBook(client, { book: "b", query: "ab" }))).toContain("at least 3");
+    expect(text(await searchBook(client, { book: "../x", query: "abc" }))).toContain("Invalid book slug");
+    expect(text(await searchBook(client, { book: "b", query: "moradin" }))).toContain("No matches");
   });
 });

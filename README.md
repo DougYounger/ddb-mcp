@@ -156,6 +156,7 @@ If this repo's own `.mcp.json` still points at someone else's absolute path (e.g
 - `get_character` / `list_characters` / `get_definition`
 - `list_campaigns` / `get_campaign_characters`
 - `list_library` / `read_book` — list the sourcebooks in your library and read owned chapters or sections as markdown, paged with `offset`/`max_chars`
+- `search_book` — find a word or phrase in one owned book; returns snippets with chapter/section ids for `read_book`
 - `search_spells` / `get_spell`
 - `search_monsters` / `get_monster`
 - `search_items` / `get_item`

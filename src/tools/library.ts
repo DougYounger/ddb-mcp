@@ -1,6 +1,7 @@
 import { parse, HTMLElement, NodeType, type Node } from "node-html-parser";
 import { DdbClient } from "../api/client.js";
 import { ENDPOINTS } from "../api/endpoints.js";
+import { HttpError } from "../resilience/index.js";
 
 const LIBRARY_TTL = 10 * 60 * 1000;
 const CHAPTER_TTL = 30 * 60 * 1000;
@@ -124,10 +125,10 @@ const BLOCK_TAGS = new Set([
   "P", "LI", "DD", "DT", "TR", "H1", "H2", "H3", "H4", "H5", "H6", "FIGCAPTION", "CAPTION",
 ]);
 
-function renderTable(table: HTMLElement): string {
+function renderTable(table: HTMLElement, captionIsHeading = false): string {
   const rows: string[] = [];
   const caption = table.querySelector("caption");
-  if (caption) rows.push(`**${clean(caption.text)}**`);
+  if (caption && !captionIsHeading) rows.push(`**${clean(caption.text)}**`);
   let first = true;
   for (const tr of table.querySelectorAll("tr")) {
     const cells = tr.querySelectorAll("th, td").map((c) => clean(inline(c)).replace(/\|/g, "/"));
@@ -158,7 +159,15 @@ function walk(node: Node, blocks: Block[]): void {
     return;
   }
   if (node.tagName === "TABLE") {
-    const t = renderTable(node);
+    // Some tables carry their section heading (with an anchor id) inside the caption.
+    const captionHeading = node.querySelector("caption")?.querySelector("h1, h2, h3, h4, h5, h6");
+    if (captionHeading) {
+      const text = clean(inline(captionHeading));
+      if (text) {
+        blocks.push({ level: Number(captionHeading.tagName[1]), id: captionHeading.getAttribute("id") || undefined, text });
+      }
+    }
+    const t = renderTable(node, !!captionHeading);
     if (t) blocks.push({ text: t });
     return;
   }
@@ -227,6 +236,20 @@ export interface ReadBookParams {
 }
 
 export async function readBook(client: DdbClient, params: ReadBookParams) {
+  try {
+    return await readBookInner(client, params);
+  } catch (error) {
+    if (error instanceof HttpError && (error.statusCode === 404 || error.statusCode === 403)) {
+      const what = params.chapter ? `chapter "${params.chapter}" of "${params.book}"` : `book "${params.book}"`;
+      return textResult(
+        `Could not open ${what} (${error.statusCode}). Check the slug with list_library${params.chapter ? " / read_book" : ""}, and that it is in your library.`,
+      );
+    }
+    throw error;
+  }
+}
+
+async function readBookInner(client: DdbClient, params: ReadBookParams) {
   const book = params.book.trim();
   if (!SLUG_RE.test(book)) {
     return textResult(`Invalid book slug "${params.book}". Use list_library to find valid slugs (e.g. "scag").`);
@@ -275,7 +298,7 @@ export async function readBook(client: DdbClient, params: ReadBookParams) {
   if (section) {
     const sliced = sliceSection(blocks, section);
     if (!sliced) {
-      const ids = blocks.filter((b) => b.level && b.id).map((b) => b.id).slice(0, 40).join(", ");
+      const ids = blocks.filter((b) => b.level && b.id).map((b) => b.id).slice(0, 120).join(", ");
       return textResult(`Section "${section}" not found in ${book}/${chapter}. Available section ids: ${ids}`);
     }
     blocks = sliced;
@@ -295,4 +318,112 @@ export async function readBook(client: DdbClient, params: ReadBookParams) {
       ? `\n\n[Characters ${offset + 1}–${end} of ${full.length}. Call again with offset=${end} to continue.]`
       : `\n\n[Characters ${offset + 1}–${end} of ${full.length}. End of ${section ? "section" : "chapter"}.]`;
   return textResult(`# ${header}\n\n${slice}${footer}`);
+}
+
+// ---------------------------------------------------------------------------
+// search_book
+// ---------------------------------------------------------------------------
+
+export const SEARCH_MAX_CHAPTERS = 40;
+export const SEARCH_DEFAULT_RESULTS = 10;
+export const SEARCH_MAX_RESULTS = 25;
+const SNIPPET_RADIUS = 110;
+
+export interface SearchBookParams {
+  book: string;
+  query: string;
+  maxResults?: number;
+}
+
+export interface SearchHit {
+  chapter: string;
+  section?: string;
+  sectionTitle?: string;
+  snippet: string;
+}
+
+export function findHits(blocks: Block[], chapter: string, needle: string): SearchHit[] {
+  const lower = needle.toLowerCase();
+  const hits: SearchHit[] = [];
+  let section: { id?: string; text: string } | undefined;
+  for (const b of blocks) {
+    if (b.level) {
+      if (b.id) section = { id: b.id, text: b.text };
+      // A heading that matches counts as a hit on its own.
+    }
+    const idx = b.text.toLowerCase().indexOf(lower);
+    if (idx === -1) continue;
+    const start = Math.max(0, idx - SNIPPET_RADIUS);
+    const end = Math.min(b.text.length, idx + needle.length + SNIPPET_RADIUS);
+    hits.push({
+      chapter,
+      section: section?.id,
+      sectionTitle: section?.text,
+      snippet: `${start > 0 ? "…" : ""}${b.text.slice(start, end)}${end < b.text.length ? "…" : ""}`,
+    });
+  }
+  return hits;
+}
+
+/**
+ * Search one owned book for a term. Reads the book's chapters on demand (cached)
+ * and returns only short snippets with where to read more; it never returns whole chapters.
+ */
+export async function searchBook(client: DdbClient, params: SearchBookParams) {
+  const book = params.book.trim();
+  const query = params.query.trim();
+  if (!SLUG_RE.test(book)) {
+    return textResult(`Invalid book slug "${params.book}". Use list_library to find valid slugs.`);
+  }
+  if (query.length < 3) {
+    return textResult("Search text must be at least 3 characters.");
+  }
+  const maxResults = Math.min(SEARCH_MAX_RESULTS, Math.max(1, Math.floor(params.maxResults ?? SEARCH_DEFAULT_RESULTS)));
+
+  try {
+    const tocHtml = await client.getText(ENDPOINTS.library.book(book), `book-toc:${book}`, CHAPTER_TTL);
+    const toc = parseToc(tocHtml, book).slice(0, SEARCH_MAX_CHAPTERS);
+    if (toc.length === 0) {
+      return textResult(`No chapters found for "${book}". Check the slug with list_library.`);
+    }
+
+    const hits: SearchHit[] = [];
+    let total = 0;
+    let unreadable = 0;
+    for (const entry of toc) {
+      let blocks: Block[];
+      try {
+        const html = await client.getText(
+          ENDPOINTS.library.chapter(book, entry.slug),
+          `book-chapter:${book}:${entry.slug}`,
+          CHAPTER_TTL,
+        );
+        blocks = renderChapterBlocks(html);
+      } catch {
+        unreadable++;
+        continue;
+      }
+      const found = findHits(blocks, entry.slug, query);
+      total += found.length;
+      for (const h of found) if (hits.length < maxResults) hits.push(h);
+    }
+
+    if (total === 0) {
+      return textResult(`No matches for "${query}" in ${book}.${unreadable ? ` (${unreadable} chapter(s) could not be read.)` : ""}`);
+    }
+    const lines = [`${total} match(es) for "${query}" in ${book}; showing ${hits.length}:`, ""];
+    for (const h of hits) {
+      const where = h.section ? `${h.chapter}#${h.section}${h.sectionTitle ? ` (${h.sectionTitle})` : ""}` : h.chapter;
+      lines.push(`- **${where}**`, `  ${h.snippet}`);
+    }
+    if (total > hits.length) lines.push("", `${total - hits.length} more not shown; narrow the search text or raise max_results.`);
+    lines.push("", "Use read_book with the chapter and section ids above to read in full.");
+    if (unreadable) lines.push(`(${unreadable} chapter(s) could not be read.)`);
+    return textResult(lines.join("\n"));
+  } catch (error) {
+    if (error instanceof HttpError && (error.statusCode === 404 || error.statusCode === 403)) {
+      return textResult(`Could not open book "${book}" (${error.statusCode}). Check the slug with list_library.`);
+    }
+    throw error;
+  }
 }
