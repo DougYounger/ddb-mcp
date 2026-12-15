@@ -41,6 +41,38 @@ export class DdbClient {
     return result;
   }
 
+  /**
+   * GET that returns the response body as text (HTML pages such as the library
+   * and sourcebook chapters, which are server-rendered).
+   */
+  async getText(url: string, cacheKey: string, ttl?: number): Promise<string> {
+    const cached = this.cache.get(cacheKey) as string | undefined;
+    if (cached !== undefined) return cached;
+
+    await this.rateLimiter.acquire();
+    const result = await this.circuitBreaker.execute(() =>
+      withRetry(async () => {
+        const headers = await this.buildHeaders(url);
+        headers.Accept = "text/html,application/xhtml+xml";
+        delete headers["Content-Type"];
+        const response = await fetch(url, { method: "GET", headers, redirect: "follow" });
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            this.authExpired = true;
+          }
+          throw new HttpError(
+            `D&D Beyond API error: ${response.status} ${response.statusText}`,
+            response.status,
+          );
+        }
+        return await response.text();
+      })
+    );
+    this.cache.set(cacheKey, result, ttl);
+    return result;
+  }
+
   async post<T>(url: string, body: unknown, invalidateCacheKeys?: string[]): Promise<T> {
     const result = await this.request<T>(url, {
       method: "POST",

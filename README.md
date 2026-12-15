@@ -155,6 +155,7 @@ If this repo's own `.mcp.json` still points at someone else's absolute path (e.g
 - `check_auth` — Verify the saved session
 - `get_character` / `list_characters` / `get_definition`
 - `list_campaigns` / `get_campaign_characters`
+- `list_library` / `read_book` — list the sourcebooks in your library and read owned chapters or sections as markdown, paged with `offset`/`max_chars`
 - `search_spells` / `get_spell`
 - `search_monsters` / `get_monster`
 - `search_items` / `get_item`
