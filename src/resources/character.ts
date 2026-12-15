@@ -1,3 +1,4 @@
+import { getKnownCharacters } from "../tools/known-characters.js";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { DdbClient } from "../api/client.js";
 import { ENDPOINTS } from "../api/endpoints.js";
@@ -126,26 +127,7 @@ export function registerCharacterResources(server: McpServer, client: DdbClient)
     },
     async () => {
       try {
-        const campaignsResponse = await client.get<DdbCampaign[]>(
-          ENDPOINTS.campaign.list(),
-          "campaigns",
-          300_000
-        );
-
-        // Fetch characters from each campaign using the new endpoint
-        const allCharacters: Array<{ id: number; name: string; campaignName: string }> = [];
-        for (const campaign of campaignsResponse) {
-          const characters = await client.get<DdbCampaignCharacter2[]>(
-            ENDPOINTS.campaign.characters(campaign.id),
-            `campaign:${campaign.id}:characters`,
-            300_000
-          );
-          allCharacters.push(...characters.map((char) => ({
-            id: char.id,
-            name: char.name,
-            campaignName: campaign.name,
-          })));
-        }
+        const allCharacters = await getKnownCharacters(client);
 
         if (allCharacters.length === 0) {
           return {
