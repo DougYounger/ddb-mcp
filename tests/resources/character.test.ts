@@ -204,4 +204,39 @@ describe("Character Resources", () => {
     expect(result.contents[0].text).toContain("Error:");
     expect(result.contents[0].text).toContain("API error");
   });
+
+  it("should list a character with no species selected instead of failing", async () => {
+    const mockClient = createMockClient();
+    vi.mocked(mockClient.get)
+      .mockResolvedValueOnce(mockCampaigns)
+      .mockResolvedValueOnce(mockCampaignCharacters)
+      .mockResolvedValueOnce({ ...mockCharacter, race: null });
+
+    const { mockServer, handlers } = createMockServer();
+    registerCharacterResources(mockServer as any, mockClient);
+
+    const result = await handlers["D&D Beyond Characters"]();
+
+    const text = result.contents[0].text;
+    expect(text).toContain("Thorin Ironforge");
+    expect(text).toContain("No species selected");
+    expect(text).not.toContain("Error:");
+  });
+
+  it("should keep listing characters when one fails to load", async () => {
+    const mockClient = createMockClient();
+    vi.mocked(mockClient.get)
+      .mockResolvedValueOnce(mockCampaigns)
+      .mockResolvedValueOnce(mockCampaignCharacters)
+      .mockRejectedValueOnce(new Error("HTTP 500"));
+
+    const { mockServer, handlers } = createMockServer();
+    registerCharacterResources(mockServer as any, mockClient);
+
+    const result = await handlers["D&D Beyond Characters"]();
+
+    const text = result.contents[0].text;
+    expect(text).toContain("Thorin Ironforge");
+    expect(text).toContain("could not load: HTTP 500");
+  });
 });
