@@ -44,6 +44,7 @@ import {
   updateDescription,
 } from "./tools/character.js";
 import { listCampaigns, getCampaignCharacters } from "./tools/campaign.js";
+import { listLibrary, readBook } from "./tools/library.js";
 import {
   searchSpells,
   getSpell,
@@ -722,6 +723,36 @@ export function createMcpServer(options: CreateMcpServerOptions = {}): {
     async (params) =>
       getCampaignCharacters(client, {
         campaignId: params.campaignId,
+      })
+  );
+
+  // Register sourcebook tools (read-only, on demand)
+  server.tool(
+    "list_library",
+    "List the sourcebooks in your D&D Beyond library (owned, free and shared) with their slugs",
+    {},
+    READ_ONLY,
+    async () => listLibrary(client)
+  );
+
+  server.tool(
+    "read_book",
+    "Read a sourcebook you own. With only `book`, lists its chapters and sections. With `chapter` (optionally `section`), returns that text as markdown, paged by `offset`/`max_chars`.",
+    {
+      book: z.string().describe("Book slug from list_library, e.g. 'scag'"),
+      chapter: z.string().optional().describe("Chapter slug from the table of contents; 'chapter#SectionId' is also accepted"),
+      section: z.string().optional().describe("Section id (heading anchor) within the chapter"),
+      offset: z.coerce.number().int().min(0).optional().describe("Character offset to continue from"),
+      max_chars: z.coerce.number().int().min(1000).max(50000).optional().describe("Max characters to return (default 12000)"),
+    },
+    READ_ONLY,
+    async (params) =>
+      readBook(client, {
+        book: params.book,
+        chapter: params.chapter,
+        section: params.section,
+        offset: params.offset,
+        maxChars: params.max_chars,
       })
   );
 

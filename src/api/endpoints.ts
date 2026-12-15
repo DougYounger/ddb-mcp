@@ -82,6 +82,11 @@ export const ENDPOINTS = {
     userCampaigns: () => `${DDB_WATERDEEP}/api/campaign/stt/user-campaigns`,
     characters: (campaignId: number) => `${DDB_WATERDEEP}/api/campaign/stt/active-short-characters/${campaignId}`,
   },
+  library: {
+    sourcebooks: () => `${DDB_WATERDEEP}/en/library?type=sourcebooks&ownership=owned-shared`,
+    book: (bookSlug: string) => `${DDB_WATERDEEP}/sources/dnd/${bookSlug}`,
+    chapter: (bookSlug: string, chapterSlug: string) => `${DDB_WATERDEEP}/sources/dnd/${bookSlug}/${chapterSlug}`,
+  },
   config: {
     json: () => `${DDB_WATERDEEP}/api/config/json`,
   },
