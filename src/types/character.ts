@@ -2,7 +2,7 @@ export interface DdbCharacter {
   id: number;
   readonlyUrl: string;
   name: string;
-  race: DdbRace;
+  race: DdbRace | null;
   classes: DdbClass[];
   background: DdbBackground;
   stats: DdbAbilityScore[];

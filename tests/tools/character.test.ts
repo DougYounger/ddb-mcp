@@ -428,3 +428,56 @@ describe("listCharacters", () => {
     expect(result.content[0].text).toBe("No characters found.");
   });
 });
+
+describe("listCharacters - incomplete or unreadable characters", () => {
+  const twoCharacters = [
+    ...mockCampaignCharacters,
+    { id: 67890, name: "Unfinished Hero", userId: 3, userName: "player2", avatarUrl: "", characterStatus: 0, isAssigned: true },
+  ];
+
+  it("should list a character with no species selected instead of crashing", async () => {
+    const client = createMockClient();
+    vi.mocked(client.get)
+      .mockResolvedValueOnce(mockCampaigns)
+      .mockResolvedValueOnce(twoCharacters)
+      .mockResolvedValueOnce(mockCharacter)
+      .mockResolvedValueOnce({ ...mockCharacter, name: "Unfinished Hero", race: null });
+
+    const result = await listCharacters(client);
+
+    const text = result.content[0].text;
+    expect(text).toContain("Thorin Ironforge - Mountain Dwarf Fighter (Battle Master) 5 (Level 5) - Lost Mines of Phandelver");
+    expect(text).toContain("Unfinished Hero - No species selected Fighter (Battle Master) 5 (Level 5) - Lost Mines of Phandelver");
+  });
+
+  it("should keep listing other characters when one fails to load", async () => {
+    const client = createMockClient();
+    vi.mocked(client.get)
+      .mockResolvedValueOnce(mockCampaigns)
+      .mockResolvedValueOnce(twoCharacters)
+      .mockResolvedValueOnce(mockCharacter)
+      .mockRejectedValueOnce(new Error("HTTP 500"));
+
+    const result = await listCharacters(client);
+
+    const text = result.content[0].text;
+    expect(text).toContain("Thorin Ironforge - Mountain Dwarf Fighter");
+    expect(text).toContain("Unfinished Hero - (could not load: HTTP 500)");
+  });
+});
+
+describe("getCharacter - no species selected", () => {
+  it.each(["summary", "sheet", "full"] as const)(
+    "should render the %s view when race is null",
+    async (detail) => {
+      const client = createMockClient();
+      vi.mocked(client.get).mockResolvedValue({ ...mockCharacter, race: null });
+
+      const result = await getCharacter(client, { characterId: 12345, detail });
+
+      const text = result.content[0].text;
+      expect(text).toContain("Thorin Ironforge");
+      expect(text).toContain("Race: No species selected");
+    }
+  );
+});

@@ -426,7 +426,7 @@ function formatClassFeatureNames(char: DdbCharacter): string {
 }
 
 function formatRacialTraitNames(char: DdbCharacter): string {
-  const traits = char.race.racialTraits ?? [];
+  const traits = char.race?.racialTraits ?? [];
   if (traits.length === 0) return "None";
   return traits.map((t) => t.definition.name).join(", ");
 }
@@ -536,7 +536,7 @@ function formatNotes(char: DdbCharacter): string {
 function formatCharacterSheet(char: DdbCharacter): string {
   const sections = [
     `=== ${char.name} ===`,
-    `Race: ${char.race.fullName}`,
+    `Race: ${char.race?.fullName ?? "No species selected"}`,
     `Class: ${formatClasses(char)}`,
     `Level: ${computeLevel(char)} (Proficiency Bonus: +${calculateProficiencyBonus(computeLevel(char))})`,
     `Background: ${char.background?.definition?.name ?? "None"}`,
@@ -773,13 +773,13 @@ function searchDefinitions(char: DdbCharacter, query: string): DefinitionResult[
   }
 
   // Search racial traits
-  for (const trait of char.race.racialTraits ?? []) {
+  for (const trait of char.race?.racialTraits ?? []) {
     if (trait.definition.name.toLowerCase().includes(q)) {
       results.push({
         type: "Racial Trait",
         name: trait.definition.name,
-        source: char.race.fullName,
-        text: formatRacialTraitDefinition(trait, char.race.fullName),
+        source: char.race?.fullName ?? "No species selected",
+        text: formatRacialTraitDefinition(trait, char.race?.fullName ?? "No species selected"),
       });
     }
   }
@@ -866,9 +866,9 @@ function formatCharacterFull(char: DdbCharacter): string {
   }
 
   // Racial traits
-  const traits = char.race.racialTraits ?? [];
+  const traits = char.race?.racialTraits ?? [];
   if (traits.length > 0) {
-    const traitDefs = traits.map((t) => formatRacialTraitDefinition(t, char.race.fullName));
+    const traitDefs = traits.map((t) => formatRacialTraitDefinition(t, char.race?.fullName ?? "No species selected"));
     definitionSections.push(`\n=== Racial Trait Definitions ===\n\n${traitDefs.join("\n\n---\n\n")}`);
   }
 
@@ -897,7 +897,7 @@ function formatCharacterFull(char: DdbCharacter): string {
 function formatCharacter(char: DdbCharacter): string {
   const sections = [
     `Name: ${char.name}`,
-    `Race: ${char.race.fullName}`,
+    `Race: ${char.race?.fullName ?? "No species selected"}`,
     `Class: ${formatClasses(char)}`,
     `Level: ${computeLevel(char)}`,
     `HP: ${formatHp(char)}`,
@@ -1044,18 +1044,30 @@ export async function listCharacters(
 
   const characterDetails = await Promise.all(
     allCharacters.map(async (char) => {
-      const details = await client.get<DdbCharacter>(
-        ENDPOINTS.character.get(char.id),
-        `character:${char.id}`,
-        60_000
-      );
-      return {
-        name: details.name,
-        race: details.race.fullName,
-        classes: formatClasses(details),
-        level: computeLevel(details),
-        campaign: char.campaignName,
-      };
+      // One unreadable or unfinished character must not break the whole list.
+      try {
+        const details = await client.get<DdbCharacter>(
+          ENDPOINTS.character.get(char.id),
+          `character:${char.id}`,
+          60_000
+        );
+        return {
+          name: details.name,
+          race: details.race?.fullName ?? "No species selected",
+          classes: formatClasses(details),
+          level: computeLevel(details),
+          campaign: char.campaignName,
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return {
+          name: char.name,
+          race: `(could not load: ${reason})`,
+          classes: "",
+          level: "?",
+          campaign: char.campaignName,
+        };
+      }
     })
   );
 

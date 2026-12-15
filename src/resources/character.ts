@@ -35,7 +35,7 @@ function formatHp(char: DdbCharacter): string {
 function formatCharacter(char: DdbCharacter): string {
   const sections = [
     `Name: ${char.name}`,
-    `Race: ${char.race.fullName}`,
+    `Race: ${char.race?.fullName ?? "No species selected"}`,
     `Class: ${formatClasses(char)}`,
     `Level: ${computeLevel(char)}`,
     `HP: ${formatHp(char)}`,
@@ -163,19 +163,32 @@ export function registerCharacterResources(server: McpServer, client: DdbClient)
         // Acceptable for typical usage (5-10 characters) since results are cached.
         const characterDetails = await Promise.all(
           allCharacters.map(async (char) => {
-            const details = await client.get<DdbCharacter>(
-              ENDPOINTS.character.get(char.id),
-              `character:${char.id}`,
-              60_000
-            );
-            return {
-              id: char.id,
-              name: details.name,
-              race: details.race.fullName,
-              classes: formatClasses(details),
-              level: computeLevel(details),
-              campaign: char.campaignName,
-            };
+            // One unreadable or unfinished character must not break the whole list.
+            try {
+              const details = await client.get<DdbCharacter>(
+                ENDPOINTS.character.get(char.id),
+                `character:${char.id}`,
+                60_000
+              );
+              return {
+                id: char.id,
+                name: details.name,
+                race: details.race?.fullName ?? "No species selected",
+                classes: formatClasses(details),
+                level: computeLevel(details),
+                campaign: char.campaignName,
+              };
+            } catch (error) {
+              const reason = error instanceof Error ? error.message : String(error);
+              return {
+                id: char.id,
+                name: char.name,
+                race: `(could not load: ${reason})`,
+                classes: "",
+                level: "?",
+                campaign: char.campaignName,
+              };
+            }
           })
         );
 
