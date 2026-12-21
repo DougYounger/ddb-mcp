@@ -76,6 +76,7 @@ describe("party display server", () => {
         throw Object.assign(new Error("D&D Beyond API error: 401"), { statusCode: 401 });
       },
       getParty: async () => [],
+      removeFromSheet: async () => {},
     };
     const s = await start(failing);
     const res = await fetch(`${s.base}/api/campaigns`);
@@ -101,6 +102,38 @@ describe("hiding characters", () => {
     expect(members.some((m: { hidden: boolean }) => m.hidden)).toBe(false);
 
     expect((await post("/api/campaigns/1/members/1004/hidden", { hidden: "yes" })).status).toBe(400);
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+});
+
+describe("removing sheet icons", () => {
+  it("removes Inspiration and conditions from the sheet", async () => {
+    const { server, base } = await start(new DemoPartySource());
+    const post = (id: number, effect: unknown) =>
+      fetch(`${base}/api/campaigns/1/members/${id}/sheet-remove`, { method: "POST", body: JSON.stringify({ effect }) });
+
+    expect((await post(1002, "inspiration")).status).toBe(200);
+    expect((await post(1003, "poisoned")).status).toBe(200);
+    const { members } = await (await fetch(`${base}/api/campaigns/1/party`)).json();
+    expect(members[1].inspiration).toBe(false);
+    expect(members[2].conditions).toEqual([]);
+
+    expect((await post(1002, "bless")).status).toBe(400);
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+
+  it("explains when D&D Beyond refuses the change", async () => {
+    const source = new DemoPartySource();
+    source.removeFromSheet = async () => {
+      throw Object.assign(new Error("D&D Beyond API error: 403"), { statusCode: 403 });
+    };
+    const { server, base } = await start(source);
+    const res = await fetch(`${base}/api/campaigns/1/members/1002/sheet-remove`, {
+      method: "POST",
+      body: JSON.stringify({ effect: "inspiration" }),
+    });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/player can remove it/);
     await new Promise<void>((r) => server.close(() => r()));
   });
 });

@@ -1,5 +1,5 @@
 import type { PartyMember } from "./model.js";
-import type { CampaignSummary, PartySource } from "./source.js";
+import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
 
 /** Made-up party for trying the display without a D&D Beyond login. */
 const DEMO: PartyMember[] = [
@@ -11,11 +11,21 @@ const DEMO: PartyMember[] = [
 ];
 
 export class DemoPartySource implements PartySource {
+  private readonly party = DEMO.map((m) => ({ ...m, conditions: [...m.conditions] }));
+
   async listCampaigns(): Promise<CampaignSummary[]> {
     return [{ id: 1, name: "Demo Campaign", dmUsername: "demo" }];
   }
 
   async getParty(): Promise<PartyMember[]> {
-    return DEMO.map((m) => ({ ...m, conditions: [...m.conditions] }));
+    return this.party.map((m) => ({ ...m, conditions: [...m.conditions] }));
+  }
+
+  async removeFromSheet(characterId: number, effectId: string): Promise<void> {
+    const member = this.party.find((m) => m.id === characterId);
+    if (!member) return;
+    const target = sheetTarget(effectId);
+    if (target.kind === "inspiration") member.inspiration = false;
+    else member.conditions = member.conditions.filter((c) => c.id !== target.conditionId);
   }
 }

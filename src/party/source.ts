@@ -3,6 +3,8 @@ import { ENDPOINTS } from "../api/endpoints.js";
 import type { DdbCampaign, DdbCampaignCharacter2 } from "../types/api.js";
 import type { DdbCharacter } from "../types/character.js";
 import { summarizeCharacter, type PartyMember } from "./model.js";
+import { removeCondition, setInspiration } from "../tools/character.js";
+import { CONDITIONS } from "./effects.js";
 
 export interface CampaignSummary {
   id: number;
@@ -15,6 +17,19 @@ export interface PartySource {
   listCampaigns(): Promise<CampaignSummary[]>;
   /** Characters in `skip` come back from the roster only, without fetching their sheets. */
   getParty(campaignId: number, refresh: boolean, skip?: ReadonlySet<number>): Promise<PartyMember[]>;
+  /** Removes a condition or Inspiration from the character's D&D Beyond sheet. */
+  removeFromSheet(characterId: number, effectId: string): Promise<void>;
+}
+
+/** Thrown when an effect id isn't something a sheet can hold. */
+export class NotOnSheetError extends Error {}
+
+/** The D&D Beyond condition id for a condition effect, or null for Inspiration. */
+export function sheetTarget(effectId: string): { kind: "inspiration" } | { kind: "condition"; conditionId: number } {
+  if (effectId === "inspiration") return { kind: "inspiration" };
+  const def = CONDITIONS.find((c) => c.id === effectId);
+  if (!def?.ddbConditionId) throw new NotOnSheetError(`${effectId} isn't set on D&D Beyond sheets`);
+  return { kind: "condition", conditionId: def.ddbConditionId };
 }
 
 const CAMPAIGN_TTL = 5 * 60 * 1000;
@@ -63,6 +78,19 @@ export class DdbPartySource implements PartySource {
       }
     }
     return members;
+  }
+
+  async removeFromSheet(characterId: number, effectId: string): Promise<void> {
+    await removeFromDdbSheet(this.client, characterId, effectId);
+  }
+}
+
+export async function removeFromDdbSheet(client: DdbClient, characterId: number, effectId: string): Promise<void> {
+  const target = sheetTarget(effectId);
+  if (target.kind === "inspiration") {
+    await setInspiration(client, { characterId, inspiration: false });
+  } else {
+    await removeCondition(client, { characterId, conditionId: target.conditionId });
   }
 }
 

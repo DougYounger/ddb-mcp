@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { CATALOG } from "./effects.js";
 import type { HpState } from "./model.js";
-import type { PartySource } from "./source.js";
+import { NotOnSheetError, type PartySource } from "./source.js";
 import type { EffectChange, PartyStateStore } from "./state.js";
 
 export interface PartyServerOptions {
@@ -151,6 +151,27 @@ export function createPartyServer(options: PartyServerOptions): Server {
       const { hidden } = (await readBody(req)) as { hidden?: unknown };
       if (typeof hidden !== "boolean") throw new BadRequest("hidden must be true or false");
       sendJson(res, 200, { hidden: await store.setHidden(campaignId, characterId, hidden) });
+      return;
+    }
+
+    m = path.match(/^\/api\/campaigns\/([^/]+)\/members\/([^/]+)\/sheet-remove$/);
+    if (method === "POST" && m) {
+      parseId(m[1]);
+      const characterId = parseId(m[2]);
+      const { effect } = (await readBody(req)) as { effect?: unknown };
+      if (typeof effect !== "string") throw new BadRequest("effect is required");
+      try {
+        await source.removeFromSheet(characterId, effect);
+      } catch (err) {
+        if (err instanceof NotOnSheetError) throw new BadRequest(err.message);
+        const status = (err as { statusCode?: number })?.statusCode;
+        if (status === 403 || status === 404) {
+          sendJson(res, 403, { error: "D&D Beyond didn't let your account change that character's sheet. The player can remove it on their sheet." });
+          return;
+        }
+        throw err;
+      }
+      sendJson(res, 200, { ok: true });
       return;
     }
 

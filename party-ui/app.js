@@ -123,7 +123,7 @@ function iconButton(def, { lit = true, removable = false, fromSheet = false, onC
   btn.setAttribute("aria-label", def.name);
   btn.dataset.tip = def.id;
   btn.dataset.tipExtra = fromSheet
-    ? "From the D&D Beyond sheet."
+    ? "From the D&D Beyond sheet. Click to remove it there too."
     : def.kind === "lamp"
       ? lit ? "Click to switch off." : "Click to switch on."
       : removable ? "Click to remove." : "";
@@ -194,12 +194,12 @@ function renderCard(member) {
     if (!def) continue;
     shown.add(def.id);
     const label = cond.level ? { ...def, name: `${def.name} ${cond.level}` } : def;
-    effects.appendChild(iconButton(label, { fromSheet: true }));
+    effects.appendChild(iconButton(label, { fromSheet: true, onClick: () => removeFromSheet(member, def) }));
   }
   if (member.inspiration) {
     const def = state.byId.get("inspiration");
     shown.add(def.id);
-    effects.appendChild(iconButton(def, { fromSheet: true }));
+    effects.appendChild(iconButton(def, { fromSheet: true, onClick: () => removeFromSheet(member, def) }));
   }
   for (const id of member.effects.effects) {
     const def = state.byId.get(id);
@@ -286,6 +286,19 @@ els.hiddenSelect.addEventListener("change", () => {
   const member = state.members.find((m) => m.id === Number(els.hiddenSelect.value));
   if (member) setHidden(member, false);
 });
+
+async function removeFromSheet(member, def) {
+  try {
+    await api(`/api/campaigns/${state.campaignId}/members/${member.id}/sheet-remove`, {
+      method: "POST",
+      body: JSON.stringify({ effect: def.id }),
+    });
+    hideTooltip();
+    await loadParty(true);
+  } catch (err) {
+    showMessage(err.message);
+  }
+}
 
 let clearArmed = null;
 els.clearAll.addEventListener("click", async () => {
