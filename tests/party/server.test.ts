@@ -137,3 +137,24 @@ describe("removing sheet icons", () => {
     await new Promise<void>((r) => server.close(() => r()));
   });
 });
+
+describe("featured character", () => {
+  it("remembers the featured character and drops it when cleared", async () => {
+    const { server, base } = await start(new DemoPartySource());
+    const feature = (characterId: unknown) =>
+      fetch(`${base}/api/campaigns/1/featured`, { method: "POST", body: JSON.stringify({ characterId }) });
+
+    expect((await feature(1001)).status).toBe(200);
+    await fetch(`${base}/api/campaigns/1/clear`, { method: "POST" });
+    let party = await (await fetch(`${base}/api/campaigns/1/party`)).json();
+    expect(party.featuredId).toBe(1001);
+    expect(party.members[0].stats.abilities).toHaveLength(6);
+
+    await feature(null);
+    party = await (await fetch(`${base}/api/campaigns/1/party`)).json();
+    expect(party.featuredId).toBeNull();
+
+    expect((await feature("Zurn")).status).toBe(400);
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+});

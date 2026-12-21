@@ -147,7 +147,7 @@ function featureDescription(f: DdbClassFeature): string {
   return f.definition?.description ?? f.description ?? "";
 }
 
-function calculateProficiencyBonus(level: number): number {
+export function calculateProficiencyBonus(level: number): number {
   return Math.ceil(level / 4) + 1;
 }
 
@@ -172,7 +172,7 @@ const ABILITY_FULL_NAMES: Record<number, string> = {
   6: "Charisma",
 };
 
-const SAVING_THROW_SUBTYPES: Record<number, string> = {
+export const SAVING_THROW_SUBTYPES: Record<number, string> = {
   1: "strength-saving-throws",
   2: "dexterity-saving-throws",
   3: "constitution-saving-throws",
@@ -181,7 +181,7 @@ const SAVING_THROW_SUBTYPES: Record<number, string> = {
   6: "charisma-saving-throws",
 };
 
-const SKILL_DEFINITIONS: Array<{ name: string; abilityId: number; subType: string }> = [
+export const SKILL_DEFINITIONS: Array<{ name: string; abilityId: number; subType: string }> = [
   { name: "Acrobatics", abilityId: 2, subType: "acrobatics" },
   { name: "Animal Handling", abilityId: 5, subType: "animal-handling" },
   { name: "Arcana", abilityId: 4, subType: "arcana" },
@@ -202,7 +202,7 @@ const SKILL_DEFINITIONS: Array<{ name: string; abilityId: number; subType: strin
   { name: "Survival", abilityId: 5, subType: "survival" },
 ];
 
-function hasModifierBySubType(
+export function hasModifierBySubType(
   modifiers: Record<string, DdbModifier[]>,
   subType: string,
   type: string

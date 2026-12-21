@@ -81,3 +81,33 @@ describe("summarizeCharacter", () => {
     expect(JSON.stringify(member)).not.toMatch(/hitPoints|removed/i);
   });
 });
+
+describe("characterStats", () => {
+  it("works out abilities, saves and skills with their bonuses", async () => {
+    const { characterStats } = await import("../../src/party/model.js");
+    const c = char({
+      stats: [
+        { id: 1, value: 14 }, { id: 2, value: 10 }, { id: 3, value: 14 },
+        { id: 4, value: 10 }, { id: 5, value: 16 }, { id: 6, value: 12 },
+      ],
+      modifiers: {
+        class: [
+          { type: "proficiency", subType: "wisdom-saving-throws", value: null },
+          { type: "proficiency", subType: "insight", value: null },
+          { type: "expertise", subType: "religion", value: null },
+        ],
+        item: [{ type: "bonus", subType: "saving-throws", value: 1 }],
+      },
+    });
+    const stats = characterStats(c);
+    expect(stats.proficiencyBonus).toBe(2);
+    const wis = stats.abilities[4];
+    expect(wis).toMatchObject({ abbr: "WIS", score: 16, mod: 3, saveProficient: true, save: 3 + 2 + 1 });
+    expect(stats.abilities[0].save).toBe(2 + 1);
+    const skill = (n: string) => stats.skills.find((s) => s.name === n)!;
+    expect(skill("Insight")).toMatchObject({ bonus: 5, proficiency: "proficient" });
+    expect(skill("Religion")).toMatchObject({ bonus: 4, proficiency: "expertise" });
+    expect(skill("Perception")).toMatchObject({ bonus: 3, proficiency: "none" });
+    expect(stats.passivePerception).toBe(13);
+  });
+});

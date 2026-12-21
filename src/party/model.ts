@@ -4,7 +4,13 @@ import {
   computeFinalAbilityScore,
   computeLevel,
 } from "../utils/character-calculations.js";
-import { CONDITION_NAMES } from "../tools/character.js";
+import {
+  CONDITION_NAMES,
+  SAVING_THROW_SUBTYPES,
+  SKILL_DEFINITIONS,
+  calculateProficiencyBonus,
+  hasModifierBySubType,
+} from "../tools/character.js";
 
 /**
  * How hurt a character looks. Players never see numbers, only this.
@@ -33,6 +39,8 @@ export interface PartyMember {
   hpState: HpState;
   conditions: PartyCondition[];
   inspiration: boolean;
+  /** Ability scores, saves and skills. Absent when the sheet wasn't read. */
+  stats?: CharacterStats;
   /** Set when the sheet could not be read (usually a private sheet). */
   unavailable?: string;
 }
@@ -104,5 +112,100 @@ export function summarizeCharacter(char: DdbCharacter, player: string | null = n
       level: c.level ?? null,
     })),
     inspiration: Boolean(extras.inspiration),
+    stats: characterStats(char),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Full stats, for the featured character panel
+
+export interface AbilityStat {
+  id: number;
+  abbr: string;
+  name: string;
+  score: number;
+  mod: number;
+  save: number;
+  saveProficient: boolean;
+}
+
+export interface SkillStat {
+  name: string;
+  ability: string;
+  bonus: number;
+  proficiency: "none" | "half" | "proficient" | "expertise";
+}
+
+export interface CharacterStats {
+  proficiencyBonus: number;
+  initiative: number;
+  passivePerception: number;
+  abilities: AbilityStat[];
+  skills: SkillStat[];
+}
+
+const ABILITY_FULL = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
+const ABILITY_ABBR = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+
+function bonusFor(char: DdbCharacter, subTypes: string[]): number {
+  let total = 0;
+  for (const list of Object.values(char.modifiers ?? {})) {
+    if (!Array.isArray(list)) continue;
+    for (const m of list) {
+      if (m.type === "bonus" && subTypes.includes(m.subType)) total += m.value ?? 0;
+    }
+  }
+  return total;
+}
+
+/**
+ * Ability scores, saves and skills with their bonuses. Counts proficiency,
+ * expertise, half proficiency (Jack of All Trades) and flat "bonus" modifiers
+ * such as a Cloak of Protection.
+ */
+export function characterStats(char: DdbCharacter): CharacterStats {
+  const modifiers = char.modifiers ?? {};
+  const pb = calculateProficiencyBonus(computeLevel(char));
+  const has = (subType: string, type: string) => hasModifierBySubType(modifiers, subType, type);
+  const halfProf = has("ability-checks", "half-proficiency");
+
+  const abilities: AbilityStat[] = ABILITY_ABBR.map((abbr, idx) => {
+    const id = idx + 1;
+    const score = computeFinalAbilityScore(char.stats ?? [], char.bonusStats ?? [], char.overrideStats ?? [], modifiers, id);
+    const mod = Math.floor((score - 10) / 2);
+    const saveSub = SAVING_THROW_SUBTYPES[id];
+    const saveProficient = has(saveSub, "proficiency");
+    const save = mod + (saveProficient ? pb : 0) + bonusFor(char, [saveSub, "saving-throws"]);
+    return { id, abbr, name: ABILITY_FULL[idx], score, mod, save, saveProficient };
+  });
+
+  const skills: SkillStat[] = SKILL_DEFINITIONS.map((skill) => {
+    const ability = abilities[skill.abilityId - 1];
+    let proficiency: SkillStat["proficiency"] = "none";
+    let profPart = 0;
+    if (has(skill.subType, "expertise")) {
+      proficiency = "expertise";
+      profPart = pb * 2;
+    } else if (has(skill.subType, "proficiency")) {
+      proficiency = "proficient";
+      profPart = pb;
+    } else if (halfProf || has(skill.subType, "half-proficiency")) {
+      proficiency = "half";
+      profPart = Math.floor(pb / 2);
+    }
+    const bonus = ability.mod + profPart + bonusFor(char, [skill.subType, "ability-checks"]);
+    return { name: skill.name, ability: ability.abbr, bonus, proficiency };
+  });
+
+  const perception = skills.find((s) => s.name === "Perception")?.bonus ?? abilities[4].mod;
+  const dex = abilities[1].mod;
+  const initiative = dex + bonusFor(char, ["initiative"]) + (halfProf ? Math.floor(pb / 2) : 0);
+
+  return {
+    proficiencyBonus: pb,
+    initiative,
+    passivePerception: 10 + perception + bonusFor(char, ["passive-perception"]),
+    abilities,
+    skills,
   };
 }

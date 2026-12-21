@@ -127,7 +127,12 @@ export function createPartyServer(options: PartyServerOptions): Server {
           customPortraits: await customPortraits(portraitDir, member.id),
         })),
       );
-      sendJson(res, 200, { members: withEffects, refreshedAt: new Date().toISOString() });
+      const featured = await store.getFeatured(campaignId);
+      sendJson(res, 200, {
+        members: withEffects,
+        featuredId: withEffects.some((mm) => mm.id === featured) ? featured : null,
+        refreshedAt: new Date().toISOString(),
+      });
       return;
     }
 
@@ -172,6 +177,16 @@ export function createPartyServer(options: PartyServerOptions): Server {
         throw err;
       }
       sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    m = path.match(/^\/api\/campaigns\/([^/]+)\/featured$/);
+    if (method === "POST" && m) {
+      const campaignId = parseId(m[1]);
+      const { characterId } = (await readBody(req)) as { characterId?: unknown };
+      if (characterId !== null && typeof characterId !== "number") throw new BadRequest("characterId must be a number or null");
+      await store.setFeatured(campaignId, characterId === null ? null : parseId(String(characterId)));
+      sendJson(res, 200, { featuredId: characterId });
       return;
     }
 

@@ -12,6 +12,8 @@ export interface CampaignState {
   members: Record<string, MemberEffects>;
   /** Characters the DM has hidden from the display. */
   hidden?: number[];
+  /** Character shown in the large panel on the right, out of the column. */
+  featured?: number | null;
 }
 
 export interface PartyState {
@@ -90,14 +92,27 @@ export class PartyStateStore {
 
   async clearCampaign(campaignId: number): Promise<void> {
     const state = await this.load();
-    // Hidden characters stay hidden; only effects are cleared.
-    state.campaigns[campaignId] = { members: {}, hidden: state.campaigns[campaignId]?.hidden ?? [] };
+    // Hidden and featured characters stay put; only effects are cleared.
+    const prev = state.campaigns[campaignId];
+    state.campaigns[campaignId] = { members: {}, hidden: prev?.hidden ?? [], featured: prev?.featured ?? null };
     await this.save();
   }
 
   async getHidden(campaignId: number): Promise<number[]> {
     const state = await this.load();
     return state.campaigns[campaignId]?.hidden ?? [];
+  }
+
+  async getFeatured(campaignId: number): Promise<number | null> {
+    const state = await this.load();
+    return state.campaigns[campaignId]?.featured ?? null;
+  }
+
+  async setFeatured(campaignId: number, characterId: number | null): Promise<void> {
+    const state = await this.load();
+    const campaign = (state.campaigns[campaignId] ??= { members: {} });
+    campaign.featured = characterId;
+    await this.save();
   }
 
   async setHidden(campaignId: number, characterId: number, hidden: boolean): Promise<number[]> {

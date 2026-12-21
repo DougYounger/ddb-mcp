@@ -6,6 +6,7 @@ const els = {
   title: document.getElementById("campaign-title"),
   select: document.getElementById("campaign-select"),
   hiddenSelect: document.getElementById("hidden-select"),
+  featured: document.getElementById("featured"),
   refresh: document.getElementById("refresh"),
   clearAll: document.getElementById("clear-all"),
   updated: document.getElementById("updated"),
@@ -22,6 +23,7 @@ const state = {
   byId: new Map(),
   campaignId: null,
   members: [],
+  featuredId: null,
   pickerFor: null,
   loading: false,
 };
@@ -125,12 +127,7 @@ function iconButton(def, { lit = true, removable = false, fromSheet = false, onC
   return btn;
 }
 
-function renderCard(member) {
-  const card = el("article", "card");
-  card.dataset.hp = member.hpState;
-  card.dataset.id = member.id;
-
-  // Portrait
+function makePortrait(member) {
   const frame = el("div", "portrait");
   const src = portraitSrc(member);
   if (src) {
@@ -145,30 +142,10 @@ function renderCard(member) {
   }
   frame.insertAdjacentHTML("beforeend", WOUNDS_SVG);
   frame.appendChild(el("div", "vignette"));
+  return frame;
+}
 
-  const hide = el("button", "hide-card", "Hide");
-  hide.type = "button";
-  hide.title = `Hide ${member.name} from the display`;
-  hide.addEventListener("click", () => setHidden(member, true));
-  card.appendChild(hide);
-
-  // Name across the top. How hurt they are shows only on the portrait.
-  const plate = el("div", "plate");
-  plate.appendChild(el("h2", "name", member.name));
-  if (member.race) plate.appendChild(el("span", "sub", member.race));
-  card.appendChild(plate);
-
-  const body = el("div", "card-body");
-  body.appendChild(frame);
-  card.appendChild(body);
-
-  if (member.unavailable) {
-    card.classList.add("unavailable");
-    body.appendChild(el("p", "unavailable-note", member.unavailable));
-    return card;
-  }
-
-  // Permanent lamps in a column beside the portrait, then the effects area.
+function makeLamps(member) {
   const lamps = el("div", "lamps");
   for (const lamp of state.catalog.lamps) {
     const on = Boolean(member.effects.lamps[lamp.id]);
@@ -177,8 +154,10 @@ function renderCard(member) {
       onClick: () => change(member, { action: "toggle-lamp", lamp: lamp.id }),
     }));
   }
-  body.appendChild(lamps);
+  return lamps;
+}
 
+function makeEffects(member) {
   const effects = el("div", "effects");
   const shown = new Set();
   for (const cond of member.conditions) {
@@ -209,9 +188,119 @@ function renderCard(member) {
     openPicker(member, add);
   });
   effects.appendChild(add);
-  body.appendChild(effects);
+  return effects;
+}
 
+function actionButton(label, title, onClick) {
+  const btn = el("button", "card-action", label);
+  btn.type = "button";
+  btn.title = title;
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function makePlate(member) {
+  // Name across the top. How hurt they are shows only on the portrait.
+  const plate = el("div", "plate");
+  plate.appendChild(el("h2", "name", member.name));
+  if (member.race) plate.appendChild(el("span", "sub", member.race));
+  return plate;
+}
+
+function renderCard(member) {
+  const card = el("article", "card");
+  card.dataset.hp = member.hpState;
+  card.dataset.id = member.id;
+
+  const actions = el("div", "card-actions");
+  if (!member.unavailable) {
+    actions.appendChild(actionButton("Feature", `Show ${member.name} in the big panel`, () => setFeatured(member.id)));
+  }
+  actions.appendChild(actionButton("Hide", `Hide ${member.name} from the display`, () => setHidden(member, true)));
+  card.appendChild(actions);
+  card.appendChild(makePlate(member));
+
+  const body = el("div", "card-body");
+  body.appendChild(makePortrait(member));
+  card.appendChild(body);
+
+  if (member.unavailable) {
+    card.classList.add("unavailable");
+    body.appendChild(el("p", "unavailable-note", member.unavailable));
+    return card;
+  }
+
+  // Permanent lamps in a column beside the portrait, then the effects area.
+  body.appendChild(makeLamps(member));
+  body.appendChild(makeEffects(member));
   return card;
+}
+
+function signed(n) {
+  return n >= 0 ? `+${n}` : `−${Math.abs(n)}`;
+}
+
+const PROF_LABEL = { expertise: "Expertise", proficient: "Proficient", half: "Half proficiency", none: "" };
+
+function renderFeatured(member) {
+  const panel = el("article", "featured card");
+  panel.dataset.hp = member.hpState;
+  panel.dataset.id = member.id;
+
+  const actions = el("div", "card-actions");
+  actions.appendChild(actionButton("Back to column", `Put ${member.name} back in the column`, () => setFeatured(null)));
+  panel.appendChild(actions);
+  panel.appendChild(makePlate(member));
+
+  const top = el("div", "featured-top");
+  top.appendChild(makePortrait(member));
+  top.appendChild(makeLamps(member));
+  top.appendChild(makeEffects(member));
+  panel.appendChild(top);
+
+  const stats = member.stats;
+  if (!stats) return panel;
+
+  const chips = el("div", "chips");
+  for (const [label, value] of [
+    ["Proficiency", signed(stats.proficiencyBonus)],
+    ["Initiative", signed(stats.initiative)],
+    ["Passive Perception", String(stats.passivePerception)],
+  ]) {
+    const chip = el("div", "chip");
+    chip.appendChild(el("span", "chip-value", value));
+    chip.appendChild(el("span", "chip-label", label));
+    chips.appendChild(chip);
+  }
+  panel.appendChild(chips);
+
+  const abilities = el("div", "abilities");
+  for (const a of stats.abilities) {
+    const box = el("div", "ability");
+    box.title = a.name;
+    box.appendChild(el("div", "ability-abbr", a.abbr));
+    box.appendChild(el("div", "ability-mod", signed(a.mod)));
+    box.appendChild(el("div", "ability-score", String(a.score)));
+    const save = el("div", `ability-save${a.saveProficient ? " prof" : ""}`);
+    save.appendChild(el("span", "dot"));
+    save.appendChild(el("span", "", `Save ${signed(a.save)}`));
+    box.appendChild(save);
+    abilities.appendChild(box);
+  }
+  panel.appendChild(abilities);
+
+  const skills = el("div", "skills");
+  for (const s of stats.skills) {
+    const row = el("div", `skill ${s.proficiency}`);
+    if (PROF_LABEL[s.proficiency]) row.title = PROF_LABEL[s.proficiency];
+    row.appendChild(el("span", "dot"));
+    row.appendChild(el("span", "skill-bonus", signed(s.bonus)));
+    row.appendChild(el("span", "skill-name", s.name));
+    row.appendChild(el("span", "skill-ability", s.ability));
+    skills.appendChild(row);
+  }
+  panel.appendChild(skills);
+  return panel;
 }
 
 function renderHiddenSelect() {
@@ -232,7 +321,11 @@ function renderHiddenSelect() {
 
 function render() {
   renderHiddenSelect();
-  els.party.replaceChildren(...state.members.filter((m) => !m.hidden).map(renderCard));
+  const featured = state.members.find((m) => m.id === state.featuredId && !m.hidden && !m.unavailable);
+  els.party.replaceChildren(...state.members.filter((m) => !m.hidden && m !== featured).map(renderCard));
+  els.featured.replaceChildren(
+    featured ? renderFeatured(featured) : el("p", "featured-empty", "Hover over a card and click Feature to show that character here."),
+  );
   if (state.members.length === 0 && state.campaignId && !state.loading) {
     els.party.appendChild(el("p", "empty", "No characters in this campaign yet."));
   }
@@ -247,6 +340,20 @@ async function change(member, body) {
       method: "POST",
       body: JSON.stringify(body),
     });
+    hideTooltip();
+    render();
+  } catch (err) {
+    showMessage(err.message);
+  }
+}
+
+async function setFeatured(characterId) {
+  try {
+    await api(`/api/campaigns/${state.campaignId}/featured`, {
+      method: "POST",
+      body: JSON.stringify({ characterId }),
+    });
+    state.featuredId = characterId;
     hideTooltip();
     render();
   } catch (err) {
@@ -417,6 +524,7 @@ async function loadParty(refresh) {
   try {
     const data = await api(`/api/campaigns/${state.campaignId}/party${refresh ? "?refresh=1" : ""}`);
     state.members = data.members;
+    state.featuredId = data.featuredId;
     showMessage("");
     els.updated.textContent = `Updated ${new Date(data.refreshedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch (err) {

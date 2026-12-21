@@ -1,9 +1,33 @@
-import type { PartyMember } from "./model.js";
+import type { CharacterStats, PartyMember } from "./model.js";
 import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
+
+function demoStats(scores: number[], saveProf: number[], skills: Record<string, "proficient" | "expertise">): CharacterStats {
+  const pb = 3;
+  const abbr = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+  const names = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
+  const abilities = scores.map((score, i) => {
+    const mod = Math.floor((score - 10) / 2);
+    const prof = saveProf.includes(i + 1);
+    return { id: i + 1, abbr: abbr[i], name: names[i], score, mod, save: mod + (prof ? pb : 0), saveProficient: prof };
+  });
+  const defs: Array<[string, number]> = [
+    ["Acrobatics", 2], ["Animal Handling", 5], ["Arcana", 4], ["Athletics", 1], ["Deception", 6], ["History", 4],
+    ["Insight", 5], ["Intimidation", 6], ["Investigation", 4], ["Medicine", 5], ["Nature", 4], ["Perception", 5],
+    ["Performance", 6], ["Persuasion", 6], ["Religion", 4], ["Sleight of Hand", 2], ["Stealth", 2], ["Survival", 5],
+  ];
+  const skillStats = defs.map(([name, ab]) => {
+    const p = skills[name] ?? "none";
+    const bonus = abilities[ab - 1].mod + (p === "expertise" ? pb * 2 : p === "proficient" ? pb : 0);
+    return { name, ability: abbr[ab - 1], bonus, proficiency: p };
+  });
+  const perception = skillStats.find((s) => s.name === "Perception")!.bonus;
+  return { proficiencyBonus: pb, initiative: abilities[1].mod, passivePerception: 10 + perception, abilities, skills: skillStats };
+}
 
 /** Made-up party for trying the display without a D&D Beyond login. */
 const DEMO: PartyMember[] = [
-  { id: 1001, name: "Brannoc Ironvow", player: "demo", race: "Hill Dwarf", classes: "Cleric 6", level: 6, portraitUrl: null, hpState: "healthy", conditions: [], inspiration: false },
+  { id: 1001, name: "Brannoc Ironvow", player: "demo", race: "Hill Dwarf", classes: "Cleric 6", level: 6, portraitUrl: null, hpState: "healthy", conditions: [], inspiration: false,
+    stats: demoStats([14, 10, 16, 10, 17, 12], [5, 6], { Insight: "proficient", Medicine: "proficient", Religion: "proficient", History: "proficient" }) },
   { id: 1002, name: "Sela Windmere", player: "demo", race: "Wood Elf", classes: "Ranger 6", level: 6, portraitUrl: null, hpState: "hurt", conditions: [], inspiration: true },
   { id: 1003, name: "Pip Underbough", player: "demo", race: "Lightfoot Halfling", classes: "Rogue 6", level: 6, portraitUrl: null, hpState: "bloodied", conditions: [{ id: 10, name: "Poisoned", level: null }], inspiration: false },
   { id: 1004, name: "Vex Ashgrove", player: "demo", race: "Tiefling", classes: "Warlock 6", level: 6, portraitUrl: null, hpState: "critical", conditions: [], inspiration: false },
