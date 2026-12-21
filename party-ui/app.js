@@ -2,14 +2,6 @@ import { ICONS } from "/icons.js";
 
 const AUTO_REFRESH_MS = 60_000;
 
-const STATUS_WORDS = {
-  healthy: "Hale and hearty",
-  hurt: "Scuffed",
-  bloodied: "Bloodied",
-  critical: "Gravely wounded",
-  down: "Fallen",
-};
-
 const els = {
   title: document.getElementById("campaign-title"),
   select: document.getElementById("campaign-select"),
@@ -153,7 +145,6 @@ function renderCard(member) {
   }
   frame.insertAdjacentHTML("beforeend", WOUNDS_SVG);
   frame.appendChild(el("div", "vignette"));
-  card.appendChild(frame);
 
   const hide = el("button", "hide-card", "Hide");
   hide.type = "button";
@@ -161,22 +152,23 @@ function renderCard(member) {
   hide.addEventListener("click", () => setHidden(member, true));
   card.appendChild(hide);
 
-  // Name plate
+  // Name across the top. How hurt they are shows only on the portrait.
   const plate = el("div", "plate");
   plate.appendChild(el("h2", "name", member.name));
-  const sub = [member.race, member.classes].filter(Boolean).join(" · ");
-  if (sub) plate.appendChild(el("div", "sub", sub));
-  if (!member.unavailable) plate.appendChild(el("div", "status", STATUS_WORDS[member.hpState] || ""));
+  if (member.race) plate.appendChild(el("span", "sub", member.race));
   card.appendChild(plate);
+
+  const body = el("div", "card-body");
+  body.appendChild(frame);
+  card.appendChild(body);
 
   if (member.unavailable) {
     card.classList.add("unavailable");
-    card.appendChild(el("p", "unavailable-note", member.unavailable));
+    body.appendChild(el("p", "unavailable-note", member.unavailable));
     return card;
   }
 
-  // Dashboard
-  const dash = el("div", "dashboard");
+  // Permanent lamps in a column beside the portrait, then the effects area.
   const lamps = el("div", "lamps");
   for (const lamp of state.catalog.lamps) {
     const on = Boolean(member.effects.lamps[lamp.id]);
@@ -185,7 +177,7 @@ function renderCard(member) {
       onClick: () => change(member, { action: "toggle-lamp", lamp: lamp.id }),
     }));
   }
-  dash.appendChild(lamps);
+  body.appendChild(lamps);
 
   const effects = el("div", "effects");
   const shown = new Set();
@@ -217,8 +209,7 @@ function renderCard(member) {
     openPicker(member, add);
   });
   effects.appendChild(add);
-  dash.appendChild(effects);
-  card.appendChild(dash);
+  body.appendChild(effects);
 
   return card;
 }

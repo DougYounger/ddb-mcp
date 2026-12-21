@@ -160,7 +160,8 @@ npm run party -- --demo  # made-up party, no login needed
 
 Then open http://localhost:4747. The page only listens on this computer and refreshes from D&D Beyond every minute (or use the ↻ button).
 
-- **Portraits show how hurt each character is.** Full HP looks clean, a hit adds scratches, half or below (bloodied) adds blood, a quarter or below adds cracks and a pulsing red edge, and 0 HP turns the portrait grey and tilted.
+- **Layout:** cards stack in a column on the left. Each has the name across the top, then the portrait, a column of the three lamps, and an area for effects and conditions.
+- **Portraits show how hurt each character is.** No text or numbers, only the picture: Full HP looks clean, a hit adds scratches, half or below (bloodied) adds blood, a quarter or below adds cracks and a pulsing red edge, and 0 HP turns the portrait grey and tilted.
 - **Your own portraits per state (optional).** Put images in `~/.dndbeyond-mcp/party/portraits/<character id>/` named `healthy`, `hurt`, `bloodied`, `critical`, `down` or `default` (`.png`, `.jpg`, `.webp` or `.gif`). A matching image replaces the D&D Beyond portrait for that state, so you can use art with different expressions.
 - **Dashboard lamps** on every card switch on and off with a click: Concentrating, Easy target (attacks against them have advantage) and Hard to hit (attacks against them have disadvantage).
 - **Effects:** hover a card and click **+** to add spells such as Bless or Protection from Evil and Good, other states such as Raging, or conditions. Click an icon to remove it, and hover any icon for a reminder of what it does. Conditions and Inspiration set on the D&D Beyond sheet show up on their own, marked with a gold dot. Clicking one removes it from the D&D Beyond sheet too, if your account is allowed to edit that character.
