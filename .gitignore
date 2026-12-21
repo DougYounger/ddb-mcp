@@ -5,6 +5,7 @@ dist/
 *.d.ts
 *.js.map
 !jest.config.js
+!party-ui/*.js
 
 # Config with credentials
 .dndbeyond-mcp/

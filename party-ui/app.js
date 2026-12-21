@@ -1,0 +1,428 @@
+import { ICONS } from "/icons.js";
+
+const AUTO_REFRESH_MS = 60_000;
+
+const STATUS_WORDS = {
+  healthy: "Hale and hearty",
+  hurt: "Scuffed",
+  bloodied: "Bloodied",
+  critical: "Gravely wounded",
+  down: "Fallen",
+};
+
+const els = {
+  title: document.getElementById("campaign-title"),
+  select: document.getElementById("campaign-select"),
+  refresh: document.getElementById("refresh"),
+  clearAll: document.getElementById("clear-all"),
+  updated: document.getElementById("updated"),
+  message: document.getElementById("message"),
+  party: document.getElementById("party"),
+  tooltip: document.getElementById("tooltip"),
+  picker: document.getElementById("picker"),
+  pickerSearch: document.getElementById("picker-search"),
+  pickerList: document.getElementById("picker-list"),
+};
+
+const state = {
+  catalog: null,
+  byId: new Map(),
+  campaignId: null,
+  members: [],
+  pickerFor: null,
+  loading: false,
+};
+
+// ---------------------------------------------------------------------------
+// API
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: options.body ? { "Content-Type": "application/json" } : undefined,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  return body;
+}
+
+function showMessage(text) {
+  els.message.textContent = text;
+  els.message.hidden = !text;
+}
+
+// ---------------------------------------------------------------------------
+// Rendering helpers
+
+function svgIcon(name, className = "icon") {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 512 512");
+  svg.setAttribute("class", className);
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", ICONS[name] || "");
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function initials(name) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+}
+
+// Scratches, blood and cracks drawn over the portrait. CSS shows the layers
+// that fit the character's current state.
+const WOUNDS_SVG = `
+<svg class="wounds" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+  <g class="w-scratch">
+    <path d="M70 18 L52 52" /><path d="M77 23 L58 58" /><path d="M83 29 L66 61" />
+  </g>
+  <g class="w-blood">
+    <path d="M6 100 C4 88 10 84 14 86 C18 78 26 82 24 90 C30 88 34 94 30 100 Z" />
+    <circle cx="22" cy="76" r="2.2" /><circle cx="30" cy="82" r="1.4" /><circle cx="12" cy="72" r="1.6" />
+    <path d="M60 56 C59 62 61 66 60 72 C62 66 63 62 61 56 Z" />
+  </g>
+  <g class="w-blood-heavy">
+    <path d="M100 0 C90 2 86 10 92 14 C84 18 88 28 96 24 C96 32 100 34 100 34 Z" />
+    <circle cx="84" cy="30" r="2.4" /><circle cx="78" cy="22" r="1.5" />
+    <path d="M40 100 C42 92 50 90 52 96 C56 90 64 94 62 100 Z" />
+    <path d="M14 0 C16 6 13 12 15 18 C18 12 18 6 20 0 Z" />
+  </g>
+  <g class="w-crack">
+    <path d="M0 38 L14 44 L10 52 L24 60 L20 70" />
+    <path d="M14 44 L22 40" />
+    <path d="M100 64 L88 60 L90 52 L78 48" />
+  </g>
+</svg>`;
+
+function portraitSrc(member) {
+  const custom = member.customPortraits || {};
+  return custom[member.hpState] || custom.default || member.portraitUrl || null;
+}
+
+// ---------------------------------------------------------------------------
+// Cards
+
+function iconButton(def, { lit = true, removable = false, fromSheet = false, onClick } = {}) {
+  const btn = el("button", `fx tone-${def.tone}${lit ? " lit" : ""}${def.kind === "lamp" ? " lamp" : ""}${fromSheet ? " from-sheet" : ""}`);
+  btn.type = "button";
+  btn.setAttribute("aria-label", def.name);
+  btn.dataset.tip = def.id;
+  btn.dataset.tipExtra = fromSheet
+    ? "From the D&D Beyond sheet."
+    : def.kind === "lamp"
+      ? lit ? "Click to switch off." : "Click to switch on."
+      : removable ? "Click to remove." : "";
+  btn.appendChild(svgIcon(def.icon));
+  if (onClick) btn.addEventListener("click", onClick);
+  else btn.disabled = true;
+  return btn;
+}
+
+function renderCard(member) {
+  const card = el("article", "card");
+  card.dataset.hp = member.hpState;
+  card.dataset.id = member.id;
+
+  // Portrait
+  const frame = el("div", "portrait");
+  const src = portraitSrc(member);
+  if (src) {
+    const img = el("img");
+    img.src = src;
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => img.replaceWith(el("div", "portrait-placeholder", initials(member.name))));
+    frame.appendChild(img);
+  } else {
+    frame.appendChild(el("div", "portrait-placeholder", initials(member.name)));
+  }
+  frame.insertAdjacentHTML("beforeend", WOUNDS_SVG);
+  frame.appendChild(el("div", "vignette"));
+  card.appendChild(frame);
+
+  // Name plate
+  const plate = el("div", "plate");
+  plate.appendChild(el("h2", "name", member.name));
+  const sub = [member.race, member.classes].filter(Boolean).join(" · ");
+  if (sub) plate.appendChild(el("div", "sub", sub));
+  if (!member.unavailable) plate.appendChild(el("div", "status", STATUS_WORDS[member.hpState] || ""));
+  card.appendChild(plate);
+
+  if (member.unavailable) {
+    card.classList.add("unavailable");
+    card.appendChild(el("p", "unavailable-note", member.unavailable));
+    return card;
+  }
+
+  // Dashboard
+  const dash = el("div", "dashboard");
+  const lamps = el("div", "lamps");
+  for (const lamp of state.catalog.lamps) {
+    const on = Boolean(member.effects.lamps[lamp.id]);
+    lamps.appendChild(iconButton(lamp, {
+      lit: on,
+      onClick: () => change(member, { action: "toggle-lamp", lamp: lamp.id }),
+    }));
+  }
+  dash.appendChild(lamps);
+
+  const effects = el("div", "effects");
+  const shown = new Set();
+  for (const cond of member.conditions) {
+    const def = state.catalog.conditions.find((c) => c.ddbConditionId === cond.id);
+    if (!def) continue;
+    shown.add(def.id);
+    const label = cond.level ? { ...def, name: `${def.name} ${cond.level}` } : def;
+    effects.appendChild(iconButton(label, { fromSheet: true }));
+  }
+  if (member.inspiration) {
+    const def = state.byId.get("inspiration");
+    shown.add(def.id);
+    effects.appendChild(iconButton(def, { fromSheet: true }));
+  }
+  for (const id of member.effects.effects) {
+    const def = state.byId.get(id);
+    if (!def || shown.has(id)) continue;
+    effects.appendChild(iconButton(def, {
+      removable: true,
+      onClick: () => change(member, { action: "remove", effect: id }),
+    }));
+  }
+  const add = el("button", "fx add", "+");
+  add.type = "button";
+  add.setAttribute("aria-label", `Add an effect to ${member.name}`);
+  add.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openPicker(member, add);
+  });
+  effects.appendChild(add);
+  dash.appendChild(effects);
+  card.appendChild(dash);
+
+  return card;
+}
+
+function render() {
+  els.party.replaceChildren(...state.members.map(renderCard));
+  if (state.members.length === 0 && state.campaignId && !state.loading) {
+    els.party.appendChild(el("p", "empty", "No characters in this campaign yet."));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Changes
+
+async function change(member, body) {
+  try {
+    member.effects = await api(`/api/campaigns/${state.campaignId}/members/${member.id}/effects`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    hideTooltip();
+    render();
+  } catch (err) {
+    showMessage(err.message);
+  }
+}
+
+let clearArmed = null;
+els.clearAll.addEventListener("click", async () => {
+  if (!state.campaignId) return;
+  if (!clearArmed) {
+    els.clearAll.textContent = "Click again to clear";
+    els.clearAll.classList.add("armed");
+    clearArmed = setTimeout(disarmClear, 4000);
+    return;
+  }
+  disarmClear();
+  try {
+    await api(`/api/campaigns/${state.campaignId}/clear`, { method: "POST" });
+    await loadParty(false);
+  } catch (err) {
+    showMessage(err.message);
+  }
+});
+
+function disarmClear() {
+  clearTimeout(clearArmed);
+  clearArmed = null;
+  els.clearAll.textContent = "Clear effects";
+  els.clearAll.classList.remove("armed");
+}
+
+// ---------------------------------------------------------------------------
+// Picker
+
+function openPicker(member, anchor) {
+  state.pickerFor = member;
+  els.pickerSearch.value = "";
+  renderPicker();
+  els.picker.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const w = els.picker.offsetWidth;
+  const h = els.picker.offsetHeight;
+  const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+  const top = r.bottom + 8 + h < window.innerHeight ? r.bottom + 8 : Math.max(8, r.top - h - 8);
+  els.picker.style.left = `${left + window.scrollX}px`;
+  els.picker.style.top = `${top + window.scrollY}px`;
+  els.pickerSearch.focus();
+}
+
+function closePicker() {
+  els.picker.hidden = true;
+  state.pickerFor = null;
+}
+
+function renderPicker() {
+  const member = state.pickerFor;
+  if (!member) return;
+  const q = els.pickerSearch.value.trim().toLowerCase();
+  const have = new Set(member.effects.effects);
+  const groups = [
+    ["Spells", state.catalog.effects.filter((e) => e.kind === "spell")],
+    ["Other", state.catalog.effects.filter((e) => e.kind === "state")],
+    ["Conditions", state.catalog.conditions],
+  ];
+  const nodes = [];
+  for (const [label, defs] of groups) {
+    const matches = defs.filter((d) => !have.has(d.id) && (!q || d.name.toLowerCase().includes(q)));
+    if (matches.length === 0) continue;
+    nodes.push(el("div", "picker-group", label));
+    for (const def of matches) {
+      const row = el("button", `picker-row tone-${def.tone}`);
+      row.type = "button";
+      row.appendChild(svgIcon(def.icon));
+      row.appendChild(el("span", "", def.name));
+      row.addEventListener("click", () => {
+        const target = state.pickerFor;
+        closePicker();
+        change(target, { action: "add", effect: def.id });
+      });
+      nodes.push(row);
+    }
+  }
+  if (nodes.length === 0) nodes.push(el("div", "picker-empty", "Nothing matches."));
+  els.pickerList.replaceChildren(...nodes);
+}
+
+els.pickerSearch.addEventListener("input", renderPicker);
+els.pickerSearch.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closePicker();
+  if (e.key === "Enter") els.pickerList.querySelector(".picker-row")?.click();
+});
+document.addEventListener("click", (e) => {
+  if (!els.picker.hidden && !els.picker.contains(e.target)) closePicker();
+});
+
+// ---------------------------------------------------------------------------
+// Tooltip
+
+function hideTooltip() {
+  els.tooltip.hidden = true;
+}
+
+document.addEventListener("mouseover", (e) => {
+  const target = e.target.closest?.("[data-tip]");
+  if (!target) return hideTooltip();
+  const def = state.byId.get(target.dataset.tip);
+  if (!def) return hideTooltip();
+  els.tooltip.replaceChildren(
+    el("strong", "", target.getAttribute("aria-label") || def.name),
+    el("span", "", def.blurb),
+  );
+  if (target.dataset.tipExtra) els.tooltip.appendChild(el("em", "", target.dataset.tipExtra));
+  els.tooltip.hidden = false;
+  const r = target.getBoundingClientRect();
+  const w = els.tooltip.offsetWidth;
+  const h = els.tooltip.offsetHeight;
+  const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+  const top = r.top - h - 10 > 0 ? r.top - h - 10 : r.bottom + 10;
+  els.tooltip.style.left = `${left + window.scrollX}px`;
+  els.tooltip.style.top = `${top + window.scrollY}px`;
+});
+
+// ---------------------------------------------------------------------------
+// Loading
+
+async function loadParty(refresh) {
+  if (!state.campaignId || state.loading) return;
+  state.loading = true;
+  els.refresh.classList.add("spinning");
+  try {
+    const data = await api(`/api/campaigns/${state.campaignId}/party${refresh ? "?refresh=1" : ""}`);
+    state.members = data.members;
+    showMessage("");
+    els.updated.textContent = `Updated ${new Date(data.refreshedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  } catch (err) {
+    showMessage(err.message);
+  } finally {
+    state.loading = false;
+    els.refresh.classList.remove("spinning");
+    render();
+  }
+}
+
+function selectCampaign(id) {
+  state.campaignId = id;
+  state.members = [];
+  const opt = [...els.select.options].find((o) => Number(o.value) === id);
+  els.title.textContent = opt ? opt.textContent : "The Party";
+  document.title = opt ? `${opt.textContent} · The Party` : "The Party";
+  location.hash = `campaign=${id}`;
+  render();
+  loadParty(false);
+}
+
+async function init() {
+  try {
+    state.catalog = await api("/api/catalog");
+    for (const def of [...state.catalog.lamps, ...state.catalog.effects, ...state.catalog.conditions]) {
+      state.byId.set(def.id, def);
+    }
+    if (state.catalog.demo) document.body.classList.add("demo");
+
+    const { campaigns, lastCampaignId } = await api("/api/campaigns");
+    if (campaigns.length === 0) {
+      showMessage("No campaigns found on your D&D Beyond account.");
+      return;
+    }
+    els.select.replaceChildren(
+      ...campaigns.map((c) => {
+        const o = el("option", "", c.name);
+        o.value = c.id;
+        return o;
+      }),
+    );
+    const fromHash = Number(new URLSearchParams(location.hash.slice(1)).get("campaign"));
+    const pick = [fromHash, lastCampaignId, campaigns[0].id].find((id) => campaigns.some((c) => c.id === id));
+    els.select.value = String(pick);
+    selectCampaign(pick);
+  } catch (err) {
+    showMessage(err.message);
+  }
+}
+
+els.select.addEventListener("change", () => selectCampaign(Number(els.select.value)));
+els.refresh.addEventListener("click", () => loadParty(true));
+setInterval(() => {
+  if (!document.hidden && els.picker.hidden) loadParty(true);
+}, AUTO_REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadParty(true);
+});
+
+init();
