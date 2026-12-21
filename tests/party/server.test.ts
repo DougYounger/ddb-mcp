@@ -84,3 +84,23 @@ describe("party display server", () => {
     await new Promise<void>((r) => s.server.close(() => r()));
   });
 });
+
+describe("hiding characters", () => {
+  it("marks hidden characters, keeps them hidden after clearing effects, and shows them again", async () => {
+    const { server, base } = await start(new DemoPartySource());
+    const post = (path: string, body: unknown) =>
+      fetch(`${base}${path}`, { method: "POST", body: JSON.stringify(body) });
+
+    expect((await (await post("/api/campaigns/1/members/1004/hidden", { hidden: true })).json()).hidden).toEqual([1004]);
+    await post("/api/campaigns/1/clear", {});
+    let { members } = await (await fetch(`${base}/api/campaigns/1/party`)).json();
+    expect(members.filter((m: { hidden: boolean }) => m.hidden).map((m: { id: number }) => m.id)).toEqual([1004]);
+
+    await post("/api/campaigns/1/members/1004/hidden", { hidden: false });
+    ({ members } = await (await fetch(`${base}/api/campaigns/1/party`)).json());
+    expect(members.some((m: { hidden: boolean }) => m.hidden)).toBe(false);
+
+    expect((await post("/api/campaigns/1/members/1004/hidden", { hidden: "yes" })).status).toBe(400);
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+});

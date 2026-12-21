@@ -145,6 +145,30 @@ body.demo .title::after {
   overflow: hidden;
 }
 
+/* Hide button: only visible while the DM's cursor is on the card. */
+.hide-card {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 2;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--parchment);
+  background: rgba(20, 12, 8, 0.75);
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.card:hover .hide-card,
+.hide-card:focus-visible { opacity: 1; }
+.hide-card:hover { background: rgba(60, 30, 15, 0.9); }
+
 /* Portrait */
 
 .portrait {

@@ -13,7 +13,8 @@ export interface CampaignSummary {
 /** Where the party display gets its data. Swappable so the demo and tests need no login. */
 export interface PartySource {
   listCampaigns(): Promise<CampaignSummary[]>;
-  getParty(campaignId: number, refresh: boolean): Promise<PartyMember[]>;
+  /** Characters in `skip` come back from the roster only, without fetching their sheets. */
+  getParty(campaignId: number, refresh: boolean, skip?: ReadonlySet<number>): Promise<PartyMember[]>;
 }
 
 const CAMPAIGN_TTL = 5 * 60 * 1000;
@@ -34,7 +35,7 @@ export class DdbPartySource implements PartySource {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  async getParty(campaignId: number, refresh: boolean): Promise<PartyMember[]> {
+  async getParty(campaignId: number, refresh: boolean, skip: ReadonlySet<number> = new Set()): Promise<PartyMember[]> {
     const rosterKey = `campaign:${campaignId}:characters`;
     if (refresh) this.client.invalidateCache(rosterKey);
     const roster = await this.client.get<DdbCampaignCharacter2[]>(
@@ -45,6 +46,10 @@ export class DdbPartySource implements PartySource {
 
     const members: PartyMember[] = [];
     for (const entry of roster ?? []) {
+      if (skip.has(entry.id)) {
+        members.push(rosterOnlyMember(entry));
+        continue;
+      }
       const key = `character:${entry.id}`;
       if (refresh) this.client.invalidateCache(key);
       try {
@@ -61,12 +66,7 @@ export class DdbPartySource implements PartySource {
   }
 }
 
-function unavailableMember(entry: DdbCampaignCharacter2, err: unknown): PartyMember {
-  const status = (err as { statusCode?: number })?.statusCode;
-  const reason =
-    status === 403 || status === 404
-      ? "This sheet is private. Ask the player to set its privacy to Campaign Only or Public."
-      : "Couldn't load this sheet from D&D Beyond.";
+function rosterOnlyMember(entry: DdbCampaignCharacter2): PartyMember {
   return {
     id: entry.id,
     name: entry.name,
@@ -78,6 +78,14 @@ function unavailableMember(entry: DdbCampaignCharacter2, err: unknown): PartyMem
     hpState: "healthy",
     conditions: [],
     inspiration: false,
-    unavailable: reason,
   };
+}
+
+function unavailableMember(entry: DdbCampaignCharacter2, err: unknown): PartyMember {
+  const status = (err as { statusCode?: number })?.statusCode;
+  const reason =
+    status === 403 || status === 404
+      ? "This sheet is private. Ask the player to set its privacy to Campaign Only or Public."
+      : "Couldn't load this sheet from D&D Beyond.";
+  return { ...rosterOnlyMember(entry), unavailable: reason };
 }

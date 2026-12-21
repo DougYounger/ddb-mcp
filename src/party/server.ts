@@ -116,11 +116,13 @@ export function createPartyServer(options: PartyServerOptions): Server {
     let m = path.match(/^\/api\/campaigns\/([^/]+)\/party$/);
     if (method === "GET" && m) {
       const campaignId = parseId(m[1]);
-      const members = await source.getParty(campaignId, url.searchParams.get("refresh") === "1");
+      const hidden = new Set(await store.getHidden(campaignId));
+      const members = await source.getParty(campaignId, url.searchParams.get("refresh") === "1", hidden);
       await store.setLastCampaign(campaignId);
       const withEffects = await Promise.all(
         members.map(async (member) => ({
           ...member,
+          hidden: hidden.has(member.id),
           effects: await store.getMember(campaignId, member.id),
           customPortraits: await customPortraits(portraitDir, member.id),
         })),
@@ -139,6 +141,16 @@ export function createPartyServer(options: PartyServerOptions): Server {
       } catch (err) {
         throw new BadRequest((err as Error).message);
       }
+      return;
+    }
+
+    m = path.match(/^\/api\/campaigns\/([^/]+)\/members\/([^/]+)\/hidden$/);
+    if (method === "POST" && m) {
+      const campaignId = parseId(m[1]);
+      const characterId = parseId(m[2]);
+      const { hidden } = (await readBody(req)) as { hidden?: unknown };
+      if (typeof hidden !== "boolean") throw new BadRequest("hidden must be true or false");
+      sendJson(res, 200, { hidden: await store.setHidden(campaignId, characterId, hidden) });
       return;
     }
 

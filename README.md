@@ -164,7 +164,8 @@ Then open http://localhost:4747. The page only listens on this computer and refr
 - **Your own portraits per state (optional).** Put images in `~/.dndbeyond-mcp/party/portraits/<character id>/` named `healthy`, `hurt`, `bloodied`, `critical`, `down` or `default` (`.png`, `.jpg`, `.webp` or `.gif`). A matching image replaces the D&D Beyond portrait for that state, so you can use art with different expressions.
 - **Dashboard lamps** on every card switch on and off with a click: Concentrating, Easy target (attacks against them have advantage) and Hard to hit (attacks against them have disadvantage).
 - **Effects:** hover a card and click **+** to add spells such as Bless or Protection from Evil and Good, other states such as Raging, or conditions. Click an icon to remove it, and hover any icon for a reminder of what it does. Conditions and Inspiration set on the D&D Beyond sheet show up on their own, marked with a gold dot.
-- Lamps and effects are saved in `~/.dndbeyond-mcp/party/state.json`. **Clear effects** in the header (click twice) wipes them for the campaign.
+- **Hide a character** (an absent player, a retired PC): hover the card and click **Hide**. Hidden characters are listed in the **Hidden** menu in the header; pick one there to bring it back. Hidden characters' sheets aren't fetched.
+- Lamps, effects and hidden characters are saved in `~/.dndbeyond-mcp/party/state.json`. **Clear effects** in the header (click twice) wipes the lamps and effects for the campaign; hidden characters stay hidden.
 - Players' sheets must be readable by your account. A sheet that isn't shows a note on its card.
 
 Icons are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite, Felbrigg, Zeromancer, Skoll and sbed, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

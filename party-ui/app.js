@@ -13,6 +13,7 @@ const STATUS_WORDS = {
 const els = {
   title: document.getElementById("campaign-title"),
   select: document.getElementById("campaign-select"),
+  hiddenSelect: document.getElementById("hidden-select"),
   refresh: document.getElementById("refresh"),
   clearAll: document.getElementById("clear-all"),
   updated: document.getElementById("updated"),
@@ -154,6 +155,12 @@ function renderCard(member) {
   frame.appendChild(el("div", "vignette"));
   card.appendChild(frame);
 
+  const hide = el("button", "hide-card", "Hide");
+  hide.type = "button";
+  hide.title = `Hide ${member.name} from the display`;
+  hide.addEventListener("click", () => setHidden(member, true));
+  card.appendChild(hide);
+
   // Name plate
   const plate = el("div", "plate");
   plate.appendChild(el("h2", "name", member.name));
@@ -216,8 +223,25 @@ function renderCard(member) {
   return card;
 }
 
+function renderHiddenSelect() {
+  const hidden = state.members.filter((m) => m.hidden);
+  els.hiddenSelect.hidden = hidden.length === 0;
+  const head = el("option", "", `Hidden (${hidden.length})`);
+  head.value = "";
+  els.hiddenSelect.replaceChildren(
+    head,
+    ...hidden.map((m) => {
+      const o = el("option", "", `Show ${m.name}`);
+      o.value = m.id;
+      return o;
+    }),
+  );
+  els.hiddenSelect.value = "";
+}
+
 function render() {
-  els.party.replaceChildren(...state.members.map(renderCard));
+  renderHiddenSelect();
+  els.party.replaceChildren(...state.members.filter((m) => !m.hidden).map(renderCard));
   if (state.members.length === 0 && state.campaignId && !state.loading) {
     els.party.appendChild(el("p", "empty", "No characters in this campaign yet."));
   }
@@ -238,6 +262,30 @@ async function change(member, body) {
     showMessage(err.message);
   }
 }
+
+async function setHidden(member, hidden) {
+  try {
+    await api(`/api/campaigns/${state.campaignId}/members/${member.id}/hidden`, {
+      method: "POST",
+      body: JSON.stringify({ hidden }),
+    });
+    hideTooltip();
+    // Reload so a character coming back gets a fresh sheet.
+    if (hidden) {
+      member.hidden = true;
+      render();
+    } else {
+      await loadParty(true);
+    }
+  } catch (err) {
+    showMessage(err.message);
+  }
+}
+
+els.hiddenSelect.addEventListener("change", () => {
+  const member = state.members.find((m) => m.id === Number(els.hiddenSelect.value));
+  if (member) setHidden(member, false);
+});
 
 let clearArmed = null;
 els.clearAll.addEventListener("click", async () => {
