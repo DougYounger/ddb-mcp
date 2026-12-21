@@ -148,6 +148,27 @@ claude mcp get ddb-mcp
 
 If this repo's own `.mcp.json` still points at someone else's absolute path (e.g. from cloning a fork), either fix that path to your own, or remove/ignore it if you're using `-s user` registration instead — a stale project-scoped entry and a user-scoped entry pointing at different paths will conflict.
 
+## Party display
+
+A local web page for the table: pick a campaign and every character shows on its own card. It is meant to be shown to players on a monitor or laptop, so it never shows hit point or AC numbers.
+
+```bash
+npm run build
+npm run party            # uses the login from `npm run setup`
+npm run party -- --demo  # made-up party, no login needed
+```
+
+Then open http://localhost:4747. The page only listens on this computer and refreshes from D&D Beyond every minute (or use the ↻ button).
+
+- **Portraits show how hurt each character is.** Full HP looks clean, a hit adds scratches, half or below (bloodied) adds blood, a quarter or below adds cracks and a pulsing red edge, and 0 HP turns the portrait grey and tilted.
+- **Your own portraits per state (optional).** Put images in `~/.dndbeyond-mcp/party/portraits/<character id>/` named `healthy`, `hurt`, `bloodied`, `critical`, `down` or `default` (`.png`, `.jpg`, `.webp` or `.gif`). A matching image replaces the D&D Beyond portrait for that state, so you can use art with different expressions.
+- **Dashboard lamps** on every card switch on and off with a click: Concentrating, Easy target (attacks against them have advantage) and Hard to hit (attacks against them have disadvantage).
+- **Effects:** hover a card and click **+** to add spells such as Bless or Protection from Evil and Good, other states such as Raging, or conditions. Click an icon to remove it, and hover any icon for a reminder of what it does. Conditions and Inspiration set on the D&D Beyond sheet show up on their own, marked with a gold dot.
+- Lamps and effects are saved in `~/.dndbeyond-mcp/party/state.json`. **Clear effects** in the header (click twice) wipes them for the campaign.
+- Players' sheets must be readable by your account. A sheet that isn't shows a note on its card.
+
+Icons are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite, Felbrigg, Zeromancer, Skoll and sbed, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
 ## Tools
 
 ### Always available (`read`)

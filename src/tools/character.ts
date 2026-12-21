@@ -1177,7 +1177,7 @@ interface AddConditionParams {
   level?: number | null;
 }
 
-const CONDITION_NAMES: Record<number, string> = {
+export const CONDITION_NAMES: Record<number, string> = {
   1: "Blinded", 2: "Charmed", 3: "Deafened", 4: "Frightened",
   5: "Grappled", 6: "Incapacitated", 7: "Invisible", 8: "Paralyzed",
   9: "Petrified", 10: "Poisoned", 11: "Prone", 12: "Restrained",

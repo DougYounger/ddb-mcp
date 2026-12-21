@@ -1,0 +1,86 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { createPartyServer } from "../../src/party/server.js";
+import { PartyStateStore } from "../../src/party/state.js";
+import { DemoPartySource } from "../../src/party/demo.js";
+import type { PartySource } from "../../src/party/source.js";
+
+async function start(source: PartySource) {
+  const dir = await mkdtemp(join(tmpdir(), "party-server-"));
+  const portraitDir = join(dir, "portraits");
+  await mkdir(join(portraitDir, "1002"), { recursive: true });
+  await writeFile(join(portraitDir, "1002", "hurt.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const server = createPartyServer({
+    source,
+    store: new PartyStateStore(join(dir, "state.json")),
+    uiDir: resolve("party-ui"),
+    portraitDir,
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { server, base };
+}
+
+describe("party display server", () => {
+  let server: Server;
+  let base: string;
+
+  beforeAll(async () => {
+    ({ server, base } = await start(new DemoPartySource()));
+  });
+  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+  it("serves the page and catalog", async () => {
+    const page = await fetch(`${base}/`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("<main id=\"party\"");
+    const catalog = await (await fetch(`${base}/api/catalog`)).json();
+    expect(catalog.lamps.map((l: { id: string }) => l.id)).toEqual(["concentration", "enemy-advantage", "enemy-disadvantage"]);
+  });
+
+  it("lists the party with saved effects and custom portraits", async () => {
+    await fetch(`${base}/api/campaigns/1/members/1001/effects`, {
+      method: "POST",
+      body: JSON.stringify({ action: "add", effect: "bless" }),
+    });
+    const { members } = await (await fetch(`${base}/api/campaigns/1/party`)).json();
+    expect(members).toHaveLength(5);
+    expect(members[0].effects.effects).toEqual(["bless"]);
+    expect(members[1].customPortraits).toEqual({ hurt: "/portraits/1002/hurt.png" });
+
+    const img = await fetch(`${base}/portraits/1002/hurt.png`);
+    expect(img.status).toBe(200);
+    expect(img.headers.get("content-type")).toBe("image/png");
+
+    const { lastCampaignId } = await (await fetch(`${base}/api/campaigns`)).json();
+    expect(lastCampaignId).toBe(1);
+  });
+
+  it("rejects bad input and paths", async () => {
+    const bad = await fetch(`${base}/api/campaigns/1/members/1001/effects`, {
+      method: "POST",
+      body: JSON.stringify({ action: "add", effect: "nope" }),
+    });
+    expect(bad.status).toBe(400);
+    expect((await fetch(`${base}/portraits/1002/..%2F..%2Fstate.json`)).status).toBe(400);
+    expect((await fetch(`${base}/api/campaigns/abc/party`)).status).toBe(400);
+  });
+
+  it("explains an expired login", async () => {
+    const failing: PartySource = {
+      listCampaigns: async () => {
+        throw Object.assign(new Error("D&D Beyond API error: 401"), { statusCode: 401 });
+      },
+      getParty: async () => [],
+    };
+    const s = await start(failing);
+    const res = await fetch(`${s.base}/api/campaigns`);
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toMatch(/npm run setup/);
+    await new Promise<void>((r) => s.server.close(() => r()));
+  });
+});

@@ -10,6 +10,7 @@
   },
   "files": [
     "build",
+    "party-ui",
     "README.md",
     "LICENSE"
   ],
@@ -28,7 +29,8 @@
     "setup": "node build/setup/auth-flow.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:live": "vitest run --config vitest.live.config.ts"
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "party": "node build/src/party/index.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
