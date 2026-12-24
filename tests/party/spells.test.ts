@@ -35,7 +35,7 @@ describe("characterSpells", () => {
     expect(levels.map((l) => l.level)).toEqual([0, 1, 2, 3]);
     expect(levels[0].spells.map((s) => s.name)).toEqual(["Light"]);
     expect(levels[1].slots).toEqual({ total: 4, used: 1 });
-    expect(levels[1].spells).toEqual([
+    expect(levels[1].spells).toMatchObject([
       { name: "Bane", concentration: false, ritual: false, alwaysPrepared: true },
       { name: "Bless", concentration: true, ritual: false, alwaysPrepared: false },
     ]);
@@ -63,6 +63,33 @@ describe("characterSpells", () => {
 
   it("asks for subclass spells up to the highest level with slots", () => {
     expect(subclassSpellRequests(char())).toEqual([{ subclassId: 77, maxLevel: 3 }]);
+  });
+});
+
+describe("spell details", () => {
+  const details = (definition: Record<string, unknown>) =>
+    characterSpells(char({ classSpells: [] }), [spell("X", 1, { definition: { name: "X", level: 1, ...definition } })])
+      .find((l) => l.level === 1)!.spells[0].details;
+
+  it("describes casting time, range, components, duration and save", () => {
+    expect(details({
+      school: "Evocation", concentration: true, description: "<p>Hi</p>",
+      activation: { activationTime: 1, activationType: 3 },
+      range: { origin: "Self", rangeValue: 0, aoeType: "Sphere", aoeValue: 15 },
+      components: [1, 2, 3], componentsDescription: "a holy symbol",
+      duration: { durationInterval: 10, durationUnit: "Minute", durationType: "Concentration" },
+      requiresSavingThrow: true, saveDcAbilityId: 5,
+    })).toEqual({
+      school: "Evocation", castingTime: "1 bonus action", range: "Self (15 ft sphere)", components: "V, S, M (a holy symbol)",
+      duration: "Concentration, up to 10 minutes", save: "WIS", attackRoll: false, description: "<p>Hi</p>",
+    });
+  });
+
+  it("keeps a reaction's trigger, and copes with missing fields", () => {
+    expect(details({
+      activation: { activationTime: 1, activationType: 4 }, castingTimeDescription: "which you take when hit",
+      duration: { durationInterval: 0, durationUnit: null, durationType: "Instantaneous" },
+    })).toMatchObject({ castingTime: "1 reaction, which you take when hit", duration: "Instantaneous", range: "", components: "", save: null });
   });
 });
 

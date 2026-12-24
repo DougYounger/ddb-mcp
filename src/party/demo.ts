@@ -1,5 +1,5 @@
 import type { CharacterStats, PartyMember } from "./model.js";
-import type { PartySpell, SpellLevel } from "./spells.js";
+import type { PartySpell, SpellDetails, SpellLevel } from "./spells.js";
 import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
 
 function demoStats(scores: number[], saveProf: number[], skills: Record<string, "proficient" | "expertise">): CharacterStats {
@@ -29,6 +29,24 @@ function demoStats(scores: number[], saveProf: number[], skills: Record<string, 
     proficiencyBonus: pb, initiative: abilities[1].mod, abilities, skills: skillStats };
 }
 
+const DEMO_DETAILS: Record<string, SpellDetails> = {
+  Bless: {
+    school: "Enchantment", castingTime: "1 action", range: "30 ft", components: "V, S, M (a sprinkling of holy water)",
+    duration: "Concentration, up to 1 minute", save: null, attackRoll: false,
+    description: "<p>Up to three creatures you choose add 1d4 to each attack roll and saving throw they make while the spell lasts.</p><p><strong><em>At Higher Levels.</em></strong> One more creature for each slot level above 1st.</p>",
+  },
+  Bane: {
+    school: "Enchantment", castingTime: "1 action", range: "30 ft", components: "V, S, M (a drop of blood)",
+    duration: "Concentration, up to 1 minute", save: "CHA", attackRoll: false,
+    description: "<p>Up to three creatures that fail the save subtract 1d4 from each attack roll and saving throw they make while the spell lasts.</p>",
+  },
+};
+
+const DEMO_FALLBACK: SpellDetails = {
+  school: "Demo", castingTime: "1 action", range: "60 ft", components: "V, S", duration: "Instantaneous", save: null, attackRoll: false,
+  description: "<p>Your real spells show their full D&amp;D Beyond description here.</p>",
+};
+
 /** Builds a level from names; "*" marks always prepared, "C" concentration and "R" ritual. */
 function demoLevel(level: number, slots: [total: number, used: number] | null, names: string[]): SpellLevel {
   const spells: PartySpell[] = names.map((entry) => {
@@ -38,6 +56,7 @@ function demoLevel(level: number, slots: [total: number, used: number] | null, n
       concentration: flags.includes("C"),
       ritual: flags.includes("R"),
       alwaysPrepared: flags.includes("*"),
+      details: DEMO_DETAILS[name] ?? DEMO_FALLBACK,
     };
   });
   return { level, slots: slots && { total: slots[0], used: slots[1] }, pactSlots: null, spells };

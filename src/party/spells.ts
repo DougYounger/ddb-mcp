@@ -1,4 +1,5 @@
 import type { DdbCharacter, DdbSpell } from "../types/character.js";
+import { ABILITY_NAMES } from "../utils/character-calculations.js";
 
 export interface PartySpell {
   name: string;
@@ -6,6 +7,21 @@ export interface PartySpell {
   ritual: boolean;
   /** Prepared for free, such as Cleric domain spells. */
   alwaysPrepared: boolean;
+  details: SpellDetails;
+}
+
+/** What the information panel shows for a spell. */
+export interface SpellDetails {
+  school: string;
+  castingTime: string;
+  range: string;
+  components: string;
+  duration: string;
+  /** Ability the target saves with, such as "WIS". */
+  save: string | null;
+  attackRoll: boolean;
+  /** HTML from D&D Beyond. The page cleans it before showing it. */
+  description: string;
 }
 
 export interface SlotCount {
@@ -40,6 +56,57 @@ interface CasterClass {
 interface SlotEntry {
   level: number;
   used: number;
+}
+
+/** Spell definition fields that the shared type doesn't declare. */
+interface DefinitionExtras {
+  castingTimeDescription?: string | null;
+  requiresAttackRoll?: boolean;
+  requiresSavingThrow?: boolean;
+  saveDcAbilityId?: number | null;
+}
+
+const ACTIVATION: Record<number, string> = {
+  1: "action", 2: "no action", 3: "bonus action", 4: "reaction", 6: "minute", 7: "hour", 8: "special",
+};
+const COMPONENTS: Record<number, string> = { 1: "V", 2: "S", 3: "M" };
+
+const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? "" : "s"}`;
+
+function castingTime(def: DdbSpell["definition"] & DefinitionExtras): string {
+  const unit = ACTIVATION[def.activation?.activationType ?? 0];
+  const time = def.activation?.activationTime || 1;
+  const base = !unit ? "" : unit === "special" || unit === "no action" ? unit : plural(time, unit);
+  const text = [base, def.castingTimeDescription?.trim()].filter(Boolean).join(", ");
+  return text ? text[0].toUpperCase() + text.slice(1) : "";
+}
+
+function rangeText(range: DdbSpell["definition"]["range"]): string {
+  if (!range) return "";
+  const base = range.rangeValue ? `${range.rangeValue} ft` : (range.origin ?? "");
+  return range.aoeType && range.aoeValue ? `${base} (${range.aoeValue} ft ${range.aoeType.toLowerCase()})` : base;
+}
+
+function durationText(def: DdbSpell["definition"]): string {
+  const d = def.duration;
+  if (!d) return "";
+  const length = d.durationInterval && d.durationUnit ? plural(d.durationInterval, d.durationUnit.toLowerCase()) : "";
+  if (def.concentration) return length ? `Concentration, up to ${length}` : "Concentration";
+  return length || d.durationType || "";
+}
+
+function spellDetails(def: DdbSpell["definition"] & DefinitionExtras): SpellDetails {
+  const letters = (def.components ?? []).map((c) => COMPONENTS[c]).filter(Boolean).join(", ");
+  return {
+    school: def.school ?? "",
+    castingTime: castingTime(def),
+    range: rangeText(def.range),
+    components: def.componentsDescription ? `${letters} (${def.componentsDescription})` : letters,
+    duration: durationText(def),
+    save: def.requiresSavingThrow ? (ABILITY_NAMES[(def.saveDcAbilityId ?? 0) - 1] ?? null) : null,
+    attackRoll: Boolean(def.requiresAttackRoll),
+    description: def.description ?? "",
+  };
 }
 
 type SheetSpell = Omit<DdbSpell, "definition"> & {
@@ -143,6 +210,7 @@ export function characterSpells(char: DdbCharacter, subclassSpells: DdbSpell[] =
       concentration: Boolean(def.concentration),
       ritual: Boolean(def.ritual),
       alwaysPrepared: def.level > 0 && (alwaysPrepared || Boolean(known?.alwaysPrepared)),
+      details: spellDetails(def),
     });
   };
 

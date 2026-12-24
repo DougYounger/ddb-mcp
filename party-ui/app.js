@@ -7,6 +7,7 @@ const els = {
   select: document.getElementById("campaign-select"),
   hiddenSelect: document.getElementById("hidden-select"),
   featured: document.getElementById("featured"),
+  info: document.getElementById("info"),
   refresh: document.getElementById("refresh"),
   clearAll: document.getElementById("clear-all"),
   updated: document.getElementById("updated"),
@@ -24,6 +25,8 @@ const state = {
   campaignId: null,
   members: [],
   featuredId: null,
+  /** Key of the item whose details are open, such as "spell:Bless". */
+  infoKey: null,
   pickerFor: null,
   loading: false,
 };
@@ -262,11 +265,182 @@ function signed(n) {
 
 const PROF_LABEL = { expertise: "Expertise", proficient: "Proficient", half: "Half proficiency", none: "" };
 
-/** A row of small value-and-label badges. */
+// ---------------------------------------------------------------------------
+// Information panel
+//
+// Anything in the featured panel can open details here: call infoTarget(node,
+// key, build) on it, where build() returns { title, subtitle, facts, html, text }.
+// Entries are rebuilt on every render, so open details follow the sheet.
+
+const infoEntries = new Map();
+
+function infoTarget(node, key, build) {
+  infoEntries.set(key, build);
+  node.dataset.info = key;
+  node.classList.add("info-target");
+  node.addEventListener("click", () => {
+    state.infoKey = state.infoKey === key ? null : key;
+    renderInfo();
+  });
+  return node;
+}
+
+const SAFE_TAGS = new Set([
+  "P", "BR", "STRONG", "B", "EM", "I", "UL", "OL", "LI", "H3", "H4", "H5", "SPAN", "DIV",
+  "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "CAPTION",
+]);
+const DROP_TAGS = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "TEMPLATE", "NOSCRIPT"]);
+
+/** Copies D&D Beyond HTML, keeping plain formatting only: no attributes, links or scripts. */
+function safeHtml(html) {
+  const copy = (from, to) => {
+    for (const node of from.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        to.appendChild(document.createTextNode(node.data));
+      } else if (node.nodeType === Node.ELEMENT_NODE && !DROP_TAGS.has(node.tagName.toUpperCase())) {
+        const keep = SAFE_TAGS.has(node.tagName);
+        const target = keep ? to.appendChild(document.createElement(node.tagName)) : to;
+        copy(node, target);
+      }
+    }
+  };
+  const out = el("div", "info-body");
+  copy(new DOMParser().parseFromString(html, "text/html").body, out);
+  return out;
+}
+
+function renderInfo() {
+  const build = infoEntries.get(state.infoKey);
+  if (!build) state.infoKey = null;
+  for (const node of els.featured.querySelectorAll("[data-info]")) {
+    node.setAttribute("aria-pressed", String(node.dataset.info === state.infoKey));
+  }
+  els.info.classList.toggle("open", Boolean(build));
+  els.info.hidden = infoEntries.size === 0;
+  if (!build) {
+    els.info.replaceChildren(el("p", "info-empty", "Click a spell, skill, ability or number to see its details here."));
+    return;
+  }
+
+  const { title, subtitle, facts = [], html, text } = build();
+  // Keep the reading position when a refresh redraws the same details.
+  const previous = els.info.querySelector(".info-panel");
+  const scroll = previous?.dataset.key === state.infoKey ? previous.scrollTop : 0;
+
+  const panel = el("article", "info-panel");
+  panel.dataset.key = state.infoKey;
+  const close = el("button", "info-close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Close details");
+  close.addEventListener("click", () => {
+    state.infoKey = null;
+    renderInfo();
+  });
+  panel.appendChild(close);
+  panel.appendChild(el("h2", "info-title", title));
+  if (subtitle) panel.appendChild(el("p", "info-subtitle", subtitle));
+  const shown = facts.filter(([, value]) => value);
+  if (shown.length) {
+    const list = el("dl", "info-facts");
+    for (const [label, value] of shown) list.append(el("dt", "", label), el("dd", "", value));
+    panel.appendChild(list);
+  }
+  if (html) panel.appendChild(safeHtml(html));
+  if (text) panel.appendChild(el("p", "info-body", text));
+  els.info.replaceChildren(panel);
+  panel.scrollTop = scroll;
+}
+
+function spellInfo(spell, level, member) {
+  const d = spell.details;
+  const casting = member.stats?.spellcasting ?? [];
+  const only = casting.length === 1 ? casting[0] : null;
+  const kind = level === 0 ? `${d.school} cantrip` : `${LEVEL_NAMES[level].replace(" Level", "-level")} ${d.school.toLowerCase()}`;
+  return {
+    title: spell.name,
+    subtitle: kind + (spell.ritual ? " (ritual)" : ""),
+    facts: [
+      ["Casting time", d.castingTime],
+      ["Range", d.range],
+      ["Components", d.components],
+      ["Duration", d.duration],
+      ["Save", d.save && (only ? `${d.save}, DC ${only.saveDc}` : d.save)],
+      ["Attack", d.attackRoll && (only ? `${signed(only.attack)} to hit` : "Spell attack roll")],
+      ["Prepared", spell.alwaysPrepared && "Always"],
+    ],
+    html: d.description,
+  };
+}
+
+const ABILITY_USES = {
+  STR: "Physical power: lifting, breaking, climbing, and most melee attacks.",
+  DEX: "Agility and reflexes: dodging, balance, stealth, ranged attacks, and usually AC and initiative.",
+  CON: "Health and stamina: hit points, and saves to keep concentration when damaged.",
+  INT: "Memory and reasoning: recalling lore, investigating, and wizard and artificer magic.",
+  WIS: "Awareness and insight: noticing things, reading people, and cleric, druid and ranger magic.",
+  CHA: "Force of personality: persuading, deceiving, and bard, paladin, sorcerer and warlock magic.",
+};
+
+const SKILL_USES = {
+  Acrobatics: "Keep your balance, tumble, or squirm out of a tricky spot.",
+  "Animal Handling": "Calm or control an animal, or read what it intends.",
+  Arcana: "Recall lore about spells, magic items, symbols and the planes.",
+  Athletics: "Climb, jump, swim, grapple or shove.",
+  Deception: "Hide the truth with words or actions.",
+  History: "Recall past events, legendary people, kingdoms and wars.",
+  Insight: "Work out someone's true intentions, or spot a lie.",
+  Intimidation: "Influence someone through threats or hostility.",
+  Investigation: "Search for clues and draw conclusions from them.",
+  Medicine: "Stabilize the dying or diagnose an illness.",
+  Nature: "Recall lore about terrain, plants, animals and weather.",
+  Perception: "Spot, hear or otherwise notice something.",
+  Performance: "Entertain with music, dance, acting or storytelling.",
+  Persuasion: "Influence someone with tact, good manners or honesty.",
+  Religion: "Recall lore about gods, rites, holy symbols and cults.",
+  "Sleight of Hand": "Pick a pocket, palm an object or do a trick with your hands.",
+  Stealth: "Hide, move silently or slip away unnoticed.",
+  Survival: "Follow tracks, hunt, find your way and avoid natural hazards.",
+};
+
+/** Adds an "Other bonuses" line when the listed parts don't add up to the total. */
+function breakdown(total, parts) {
+  const rest = total - parts.reduce((sum, [, value]) => sum + value, 0);
+  const lines = parts.filter(([, value]) => value !== 0).map(([label, value]) => [label, signed(value)]);
+  if (rest !== 0) lines.push(["Other bonuses", signed(rest)]);
+  return lines;
+}
+
+function abilityInfo(a, stats) {
+  return {
+    title: a.name,
+    subtitle: `Score ${a.score}, modifier ${signed(a.mod)}`,
+    facts: [
+      ["Saving throw", signed(a.save)],
+      ...breakdown(a.save, [[`${a.abbr} modifier`, a.mod], ["Proficiency", a.saveProficient ? stats.proficiencyBonus : 0]]),
+    ],
+    text: ABILITY_USES[a.abbr],
+  };
+}
+
+function skillInfo(s, stats) {
+  const ability = stats.abilities.find((a) => a.abbr === s.ability);
+  const pb = stats.proficiencyBonus;
+  const prof = { expertise: pb * 2, proficient: pb, half: Math.floor(pb / 2), none: 0 }[s.proficiency];
+  return {
+    title: s.name,
+    subtitle: `${ability.name} check, ${signed(s.bonus)}`,
+    facts: breakdown(s.bonus, [[`${s.ability} modifier`, ability.mod], [PROF_LABEL[s.proficiency] || "Proficiency", prof]]),
+    text: SKILL_USES[s.name],
+  };
+}
+
+/** A row of small value-and-label badges. Each may carry details for the information panel. */
 function makeChips(entries) {
   const chips = el("div", "chips");
-  for (const [label, value] of entries) {
-    const chip = el("div", "chip");
+  for (const [label, value, info] of entries) {
+    const chip = el("button", "chip");
+    chip.type = "button";
+    infoTarget(chip, `stat:${label}`, () => ({ title: label, subtitle: value, ...info }));
     chip.appendChild(el("span", "chip-value", value));
     chip.appendChild(el("span", "chip-label", label));
     chips.appendChild(chip);
@@ -301,7 +475,9 @@ function makeSpells(member) {
 
     const names = el("div", "spell-names");
     for (const spell of spells) {
-      const item = el("span", `spell${spell.alwaysPrepared ? " always" : ""}`, spell.name);
+      const item = el("button", `spell${spell.alwaysPrepared ? " always" : ""}`, spell.name);
+      item.type = "button";
+      infoTarget(item, `spell:${spell.name}`, () => spellInfo(spell, level, member));
       const notes = [];
       if (spell.alwaysPrepared) notes.push("Always prepared");
       if (spell.concentration) {
@@ -345,25 +521,37 @@ function renderFeatured(member) {
   if (!stats) return panel;
 
   panel.appendChild(makeChips([
-    ["AC", String(stats.ac)],
-    ["Proficiency Bonus", signed(stats.proficiencyBonus)],
-    ["Initiative", signed(stats.initiative)],
-    ...stats.speeds.map((s) => [s.kind === "walk" ? "Speed" : `${s.kind[0].toUpperCase()}${s.kind.slice(1)} Speed`, `${s.feet} ft`]),
+    ["AC", String(stats.ac), { title: "Armor Class", text: "An attack hits when its total equals or beats this number. Includes equipped armor, shield and magic items, but not effects added on this page." }],
+    ["Proficiency Bonus", signed(stats.proficiencyBonus), { text: "Added to attacks, saves, skills and tools the character is proficient with, and to spell attacks and save DC. It grows with level." }],
+    ["Initiative", signed(stats.initiative), {
+      facts: breakdown(stats.initiative, [["DEX modifier", stats.abilities[1].mod]]),
+      text: "Added to the d20 roll that sets turn order in combat.",
+    }],
+    ...stats.speeds.map((s) => [s.kind === "walk" ? "Speed" : `${s.kind[0].toUpperCase()}${s.kind.slice(1)} Speed`, `${s.feet} ft`, {
+      facts: [["Squares", String(Math.floor(s.feet / 5))], ["With Dash", `${s.feet * 2} ft`]],
+      text: "How far the character can move on their turn.",
+    }]),
   ]));
   for (const s of stats.spellcasting) {
     // Name the class only when there is more than one to tell apart.
     const prefix = stats.spellcasting.length > 1 ? `${s.className} ` : "";
+    const pb = stats.proficiencyBonus;
+    const parts = [[`${s.ability} modifier`, s.mod], ["Proficiency", pb]];
     panel.appendChild(makeChips([
-      [`${prefix}Spell Modifier`, signed(s.mod)],
-      [`${prefix}Spell Attack`, signed(s.attack)],
-      [`${prefix}Spell Save DC`, String(s.saveDc)],
+      [`${prefix}Spell Modifier`, signed(s.mod), { text: `${s.className} spells use the ${s.ability} modifier, including for healing spells that add it.` }],
+      [`${prefix}Spell Attack`, signed(s.attack), { facts: breakdown(s.attack, parts), text: "Added to the d20 roll for spells that make an attack." }],
+      [`${prefix}Spell Save DC`, String(s.saveDc), {
+        facts: [["Base", "8"], ...breakdown(s.saveDc - 8, parts)],
+        text: "Targets must roll this number or higher on their save to resist the character's spells.",
+      }],
     ]));
   }
 
   const abilities = el("div", "abilities");
   for (const a of stats.abilities) {
-    const box = el("div", "ability");
-    box.title = a.name;
+    const box = el("button", "ability");
+    box.type = "button";
+    infoTarget(box, `ability:${a.abbr}`, () => abilityInfo(a, stats));
     box.appendChild(el("div", "ability-abbr", a.abbr));
     box.appendChild(el("div", "ability-mod", signed(a.mod)));
     box.appendChild(el("div", "ability-score", String(a.score)));
@@ -378,7 +566,9 @@ function renderFeatured(member) {
 
   const skills = el("div", "skills");
   for (const s of stats.skills) {
-    const row = el("div", `skill ${s.proficiency}`);
+    const row = el("button", `skill ${s.proficiency}`);
+    row.type = "button";
+    infoTarget(row, `skill:${s.name}`, () => skillInfo(s, stats));
     if (PROF_LABEL[s.proficiency]) row.title = PROF_LABEL[s.proficiency];
     row.appendChild(el("span", "dot"));
     row.appendChild(el("span", "skill-bonus", signed(s.bonus)));
@@ -414,9 +604,11 @@ function render() {
   renderHiddenSelect();
   const featured = state.members.find((m) => m.id === state.featuredId && !m.hidden && !m.unavailable);
   els.party.replaceChildren(...state.members.filter((m) => !m.hidden && m !== featured).map(renderCard));
+  infoEntries.clear();
   els.featured.replaceChildren(
     featured ? renderFeatured(featured) : el("p", "featured-empty", "Hover over a card and click Feature to show that character here."),
   );
+  renderInfo();
   if (state.members.length === 0 && state.campaignId && !state.loading) {
     els.party.appendChild(el("p", "empty", "No characters in this campaign yet."));
   }
@@ -445,6 +637,7 @@ async function setFeatured(characterId) {
       body: JSON.stringify({ characterId }),
     });
     state.featuredId = characterId;
+    state.infoKey = null;
     hideTooltip();
     render();
     // Subclass spells are only looked up for the featured character.
@@ -632,6 +825,7 @@ async function loadParty(refresh) {
 function selectCampaign(id) {
   state.campaignId = id;
   state.members = [];
+  state.infoKey = null;
   const opt = [...els.select.options].find((o) => Number(o.value) === id);
   els.title.textContent = opt ? opt.textContent : "The Party";
   document.title = opt ? `${opt.textContent} · The Party` : "The Party";
