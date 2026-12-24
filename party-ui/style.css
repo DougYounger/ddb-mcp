@@ -437,10 +437,34 @@ body.demo .title::after {
 .featured .fx .icon { width: 30px; height: 30px; }
 .featured .effects { gap: 6px; }
 
+.details { margin-top: 14px; }
+
+.details-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  font-size: 17px;
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  background: rgba(91, 69, 50, 0.12);
+  border: 1px solid rgba(91, 69, 50, 0.45);
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.details-summary::-webkit-details-marker { display: none; }
+.details-summary::before { content: "▸"; color: var(--ink-soft); }
+.details[open] > .details-summary::before { content: "▾"; }
+.details-summary:hover { background: rgba(91, 69, 50, 0.22); }
+
 .chips {
   display: flex;
   gap: 10px;
-  margin: 16px 0 12px;
+  margin: 10px 0 12px;
 }
 
 .chip {

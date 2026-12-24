@@ -1,6 +1,7 @@
 import { ICONS } from "/icons.js";
 
 const AUTO_REFRESH_MS = 60_000;
+const DETAILS_OPEN_KEY = "party.detailsOpen";
 
 const els = {
   title: document.getElementById("campaign-title"),
@@ -261,6 +262,14 @@ function renderFeatured(member) {
   const stats = member.stats;
   if (!stats) return panel;
 
+  // Collapsed until clicked. The choice is kept across refreshes and reloads.
+  const details = el("details", "details");
+  details.open = localStorage.getItem(DETAILS_OPEN_KEY) === "1";
+  details.addEventListener("toggle", () => {
+    localStorage.setItem(DETAILS_OPEN_KEY, details.open ? "1" : "0");
+  });
+  details.appendChild(el("summary", "details-summary", "Skills & Senses"));
+
   const chips = el("div", "chips");
   for (const [label, value] of [
     ["Proficiency", signed(stats.proficiencyBonus)],
@@ -272,7 +281,7 @@ function renderFeatured(member) {
     chip.appendChild(el("span", "chip-label", label));
     chips.appendChild(chip);
   }
-  panel.appendChild(chips);
+  details.appendChild(chips);
 
   const abilities = el("div", "abilities");
   for (const a of stats.abilities) {
@@ -300,7 +309,8 @@ function renderFeatured(member) {
     row.appendChild(el("span", "skill-ability", s.ability));
     skills.appendChild(row);
   }
-  panel.appendChild(skills);
+  details.appendChild(skills);
+  panel.appendChild(details);
   return panel;
 }
 
