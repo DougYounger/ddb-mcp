@@ -160,3 +160,30 @@ describe("AC and spellcasting", () => {
     expect((await stats({ modifiers })).abilities[4]).toMatchObject({ score: 19, mod: 4 });
   });
 });
+
+describe("movement speed", () => {
+  const race = (fullName: string, normal: Record<string, number>) => ({ fullName, weightSpeeds: { normal } });
+  const plate = [{ id: 1, equipped: true, quantity: 1, definition: { id: 1, name: "Plate", type: "Heavy Armor", armorClass: 18, strengthRequirement: 15 } }];
+  const speeds = async (overrides: Record<string, unknown>) =>
+    (await import("../../src/party/model.js")).characterStats(char({ stats: [{ id: 1, value: 10 }], ...overrides })).speeds;
+
+  it("slows a weak character in heavy armor, but not a dwarf", async () => {
+    expect(await speeds({ race: race("Hill Dwarf", { walk: 25 }), inventory: plate })).toEqual([{ kind: "walk", feet: 25 }]);
+    expect(await speeds({ race: race("Human", { walk: 30 }), inventory: plate })).toEqual([{ kind: "walk", feet: 20 }]);
+  });
+
+  it("adds bonuses, and a flying speed equal to walking speed", async () => {
+    const modifiers = {
+      feat: [{ type: "bonus", subType: "speed", value: 10 }],
+      race: [{ type: "set", subType: "innate-speed-flying", value: null }],
+    };
+    expect(await speeds({ race: race("Aarakocra", { walk: 30, fly: 0 }), modifiers })).toEqual([
+      { kind: "walk", feet: 40 },
+      { kind: "fly", feet: 40 },
+    ]);
+  });
+
+  it("uses a speed typed in on the sheet", async () => {
+    expect(await speeds({ race: race("Human", { walk: 30 }), customSpeeds: [{ movementId: 1, distance: 45 }] })).toEqual([{ kind: "walk", feet: 45 }]);
+  });
+});

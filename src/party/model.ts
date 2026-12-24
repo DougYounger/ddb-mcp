@@ -54,13 +54,16 @@ interface CharacterExtras {
   inspiration?: boolean | null;
   /** Manual adjustments made on the sheet, such as an overridden AC. */
   characterValues?: Array<{ typeId: number; value: unknown }> | null;
+  race?: { fullName?: string; weightSpeeds?: { normal?: Partial<Record<string, number>> | null } | null } | null;
+  /** Speeds typed in by hand on the sheet. */
+  customSpeeds?: Array<{ movementId: number; distance: number | null }> | null;
 }
 
 /** Extra item fields that decide whether its bonuses apply. */
 interface ItemExtras {
   equipped: boolean;
   isAttuned?: boolean;
-  definition: { id?: number; canEquip?: boolean; canAttune?: boolean };
+  definition: { id?: number; canEquip?: boolean; canAttune?: boolean; type?: string; strengthRequirement?: number | null };
 }
 
 /** Extra class fields for spellcasting. */
@@ -189,8 +192,15 @@ export interface SpellcastingStat {
   saveDc: number;
 }
 
+export interface SpeedStat {
+  kind: "walk" | "burrow" | "climb" | "fly" | "swim";
+  feet: number;
+}
+
 export interface CharacterStats {
   ac: number;
+  /** Walking speed first, then any other way the character can move. */
+  speeds: SpeedStat[];
   /** One entry per spellcasting class; empty for characters without one. */
   spellcasting: SpellcastingStat[];
   proficiencyBonus: number;
@@ -242,6 +252,49 @@ function armorClass(char: DdbCharacter, modifiers: Record<string, DdbModifier[]>
     modifiers: applicable,
   });
   return ac + (manual(2) ?? 0) + (manual(3) ?? 0);
+}
+
+/** Movement kinds with D&D Beyond's movementId and the name its modifiers use. */
+const MOVEMENT: Array<{ kind: SpeedStat["kind"]; movementId: number; modifier: string }> = [
+  { kind: "walk", movementId: 1, modifier: "walking" },
+  { kind: "burrow", movementId: 2, modifier: "burrowing" },
+  { kind: "climb", movementId: 3, modifier: "climbing" },
+  { kind: "fly", movementId: 4, modifier: "flying" },
+  { kind: "swim", movementId: 5, modifier: "swimming" },
+];
+
+function movementSpeeds(char: DdbCharacter, modifiers: Record<string, DdbModifier[]>, strength: number): SpeedStat[] {
+  const extras = char as unknown as CharacterExtras;
+  const racial = extras.race?.weightSpeeds?.normal ?? {};
+  const all = Object.values(modifiers).flat();
+  const worn = ((char.inventory ?? []) as unknown as ItemExtras[]).filter((i) => i.equipped);
+  const unarmored = !worn.some((i) => /armor|shield/i.test(i.definition.type ?? ""));
+
+  // Armor that's too heavy slows everyone but dwarves.
+  const tooHeavy = worn.some((i) => (i.definition.strengthRequirement ?? 0) > strength);
+  const penalty = tooHeavy && !/dwarf/i.test(extras.race?.fullName ?? "") ? 10 : 0;
+  const everySpeed = bonusFor(modifiers, ["speed"]) - penalty;
+
+  const speeds: SpeedStat[] = [];
+  let walk = 0;
+  for (const { kind, movementId, modifier } of MOVEMENT) {
+    const custom = extras.customSpeeds?.find((s) => s.movementId === movementId)?.distance;
+    // A granted speed with no value means "equal to your walking speed".
+    const granted = all
+      .filter((m) => m.type === "set" && m.subType === `innate-speed-${modifier}`)
+      .map((m) => m.value ?? walk - everySpeed);
+    const base = Math.max(racial[kind] ?? (kind === "walk" ? 30 : 0), ...granted);
+    let feet = 0;
+    if (custom != null) {
+      feet = custom;
+    } else if (base > 0) {
+      feet = base + everySpeed + bonusFor(modifiers, [`speed-${modifier}`]);
+      if (kind === "walk" && unarmored) feet += bonusFor(modifiers, ["unarmored-movement"]);
+    }
+    if (kind === "walk") walk = feet;
+    if (kind === "walk" || feet > 0) speeds.push({ kind, feet: Math.max(0, feet) });
+  }
+  return speeds;
 }
 
 /**
@@ -305,6 +358,7 @@ export function characterStats(char: DdbCharacter): CharacterStats {
 
   return {
     ac: armorClass(char, modifiers, abilities[1].score),
+    speeds: movementSpeeds(char, modifiers, abilities[0].score),
     spellcasting,
     proficiencyBonus: pb,
     initiative,

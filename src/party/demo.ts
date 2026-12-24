@@ -23,6 +23,7 @@ function demoStats(scores: number[], saveProf: number[], skills: Record<string, 
   const wis = abilities[4].mod;
   return {
     ac: 18,
+    speeds: [{ kind: "walk", feet: 25 }],
     spellcasting: [{ className: "Cleric", ability: "WIS", mod: wis, attack: pb + wis, saveDc: 8 + pb + wis }],
     proficiencyBonus: pb, initiative: abilities[1].mod, abilities, skills: skillStats };
 }

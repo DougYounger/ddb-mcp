@@ -470,6 +470,8 @@ body.demo .title::after {
   margin: 14px 0 12px;
 }
 
+.chips + .chips { margin-top: -4px; }
+
 .chip {
   display: flex;
   align-items: baseline;

@@ -262,6 +262,18 @@ function signed(n) {
 
 const PROF_LABEL = { expertise: "Expertise", proficient: "Proficient", half: "Half proficiency", none: "" };
 
+/** A row of small value-and-label badges. */
+function makeChips(entries) {
+  const chips = el("div", "chips");
+  for (const [label, value] of entries) {
+    const chip = el("div", "chip");
+    chip.appendChild(el("span", "chip-value", value));
+    chip.appendChild(el("span", "chip-label", label));
+    chips.appendChild(chip);
+  }
+  return chips;
+}
+
 function renderFeatured(member) {
   const panel = el("article", "featured card");
   panel.dataset.hp = member.hpState;
@@ -281,28 +293,21 @@ function renderFeatured(member) {
   const stats = member.stats;
   if (!stats) return panel;
 
-  const chips = el("div", "chips");
-  const entries = [
+  panel.appendChild(makeChips([
     ["AC", String(stats.ac)],
     ["Proficiency Bonus", signed(stats.proficiencyBonus)],
     ["Initiative", signed(stats.initiative)],
-  ];
+    ...stats.speeds.map((s) => [s.kind === "walk" ? "Speed" : `${s.kind[0].toUpperCase()}${s.kind.slice(1)} Speed`, `${s.feet} ft`]),
+  ]));
   for (const s of stats.spellcasting) {
     // Name the class only when there is more than one to tell apart.
     const prefix = stats.spellcasting.length > 1 ? `${s.className} ` : "";
-    entries.push(
+    panel.appendChild(makeChips([
       [`${prefix}Spell Modifier`, signed(s.mod)],
       [`${prefix}Spell Attack`, signed(s.attack)],
       [`${prefix}Spell Save DC`, String(s.saveDc)],
-    );
+    ]));
   }
-  for (const [label, value] of entries) {
-    const chip = el("div", "chip");
-    chip.appendChild(el("span", "chip-value", value));
-    chip.appendChild(el("span", "chip-label", label));
-    chips.appendChild(chip);
-  }
-  panel.appendChild(chips);
 
   const abilities = el("div", "abilities");
   for (const a of stats.abilities) {
