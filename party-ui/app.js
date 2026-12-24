@@ -287,7 +287,8 @@ function renderFeatured(member) {
     box.appendChild(save);
     abilities.appendChild(box);
   }
-  panel.appendChild(abilities);
+  // Under the lamps and effects, filling the lower half of the portrait's height.
+  top.appendChild(abilities);
 
   const skills = el("div", "skills");
   for (const s of stats.skills) {
