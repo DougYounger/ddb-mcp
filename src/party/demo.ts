@@ -1,4 +1,5 @@
 import type { CharacterStats, PartyMember } from "./model.js";
+import type { FeatureGroup, PartyFeature } from "./features.js";
 import type { PartySpell, SpellDetails, SpellLevel } from "./spells.js";
 import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
 
@@ -69,11 +70,34 @@ const DEMO_SPELLS: SpellLevel[] = [
   demoLevel(3, [3, 2], ["Dispel Magic", "Revivify|*", "Spirit Guardians|C", "Vampiric Touch|C*"]),
 ];
 
+function demoFeature(name: string, origin: string, description: string, uses: PartyFeature["uses"] = null): PartyFeature {
+  return { name, origin, uses, description: `<p>${description}</p>` };
+}
+
+const DEMO_FEATURES: FeatureGroup[] = [
+  { title: "Cleric", features: [
+    demoFeature("Spellcasting", "Cleric, level 1", "Casts cleric spells using Wisdom."),
+    demoFeature("Channel Divinity", "Cleric, level 2", "Channels divine energy to turn undead, or for a domain power.", { total: 2, used: 1, resets: "Short rest" }),
+    demoFeature("Destroy Undead", "Cleric, level 5", "Weak undead that fail against Turn Undead are destroyed."),
+  ] },
+  { title: "Grave Domain", features: [
+    demoFeature("Circle of Mortality", "Grave Domain, level 1", "Healing spells restore the most possible to a creature at 0 hit points."),
+    demoFeature("Eyes of the Grave", "Grave Domain, level 1", "Senses nearby undead.", { total: 3, used: 0, resets: "Long rest" }),
+    demoFeature("Sentinel at Death's Door", "Grave Domain, level 6", "Turns a critical hit on a nearby ally into a normal hit.", { total: 3, used: 2, resets: "Long rest" }),
+  ] },
+  { title: "Hill Dwarf", features: [
+    demoFeature("Darkvision", "Hill Dwarf", "Sees in the dark out to 60 feet."),
+    demoFeature("Dwarven Resilience", "Hill Dwarf", "Advantage on saves against poison, and resistance to poison damage."),
+    demoFeature("Dwarven Toughness", "Hill Dwarf", "One extra hit point per level."),
+    demoFeature("Stonecunning", "Hill Dwarf", "Knows the history of stonework."),
+  ] },
+];
+
 /** Made-up party for trying the display without a D&D Beyond login. */
 const DEMO: PartyMember[] = [
   { id: 1001, name: "Brannoc Ironvow", player: "demo", race: "Hill Dwarf", classes: "Cleric 6", level: 6, portraitUrl: null, hpState: "healthy", conditions: [], inspiration: false,
     stats: demoStats([14, 10, 16, 10, 17, 12], [5, 6], { Insight: "proficient", Medicine: "proficient", Religion: "proficient", History: "proficient" }),
-    spells: DEMO_SPELLS },
+    spells: DEMO_SPELLS, features: DEMO_FEATURES },
   { id: 1002, name: "Sela Windmere", player: "demo", race: "Wood Elf", classes: "Ranger 6", level: 6, portraitUrl: null, hpState: "hurt", conditions: [], inspiration: true },
   { id: 1003, name: "Pip Underbough", player: "demo", race: "Lightfoot Halfling", classes: "Rogue 6", level: 6, portraitUrl: null, hpState: "bloodied", conditions: [{ id: 10, name: "Poisoned", level: null }], inspiration: false },
   { id: 1004, name: "Vex Ashgrove", player: "demo", race: "Tiefling", classes: "Warlock 6", level: 6, portraitUrl: null, hpState: "critical", conditions: [], inspiration: false },

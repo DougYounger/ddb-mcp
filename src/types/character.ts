@@ -158,7 +158,7 @@ export interface DdbTraits {
 export interface DdbLimitedUse {
   maxUses: number;
   numberUsed: number;
-  resetType: number; // 1 = Long Rest, 2 = Short Rest
+  resetType: number; // 1 = Short Rest, 2 = Long Rest
   resetTypeDescription: string;
 }
 

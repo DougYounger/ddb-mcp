@@ -720,6 +720,17 @@ body.demo .title::after {
   border-radius: 3px;
 }
 
+.features .spell-level-name { margin-bottom: 6px; }
+
+.feature-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+}
+
 .spells-none { margin: 4px 0; font-size: 14px; font-style: italic; color: var(--ink-soft); }
 
 /* ------------------------------------------------------------------ tooltip */

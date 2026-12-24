@@ -318,7 +318,7 @@ function renderInfo() {
   els.info.classList.toggle("open", Boolean(build));
   els.info.hidden = infoEntries.size === 0;
   if (!build) {
-    els.info.replaceChildren(el("p", "info-empty", "Click a spell, skill, ability or number to see its details here."));
+    els.info.replaceChildren(el("p", "info-empty", "Click a spell, feature, skill, ability or number to see its details here."));
     return;
   }
 
@@ -450,15 +450,20 @@ function makeChips(entries) {
 
 const LEVEL_NAMES = ["Cantrips", "1st Level", "2nd Level", "3rd Level", "4th Level", "5th Level", "6th Level", "7th Level", "8th Level", "9th Level"];
 
-/** Slot pips and a count. Filled pips are available, hollow ones are used. */
+/** More uses than this show as a count alone, such as a pool of 35 points. */
+const MAX_PIPS = 10;
+
+/** Pips and a count. Filled pips are available, hollow ones are used. */
 function makeSlots({ total, used }, label) {
   const left = total - used;
   const slots = el("div", "slots");
   slots.appendChild(el("span", "slot-label", label));
-  const pips = el("span", "pips");
-  pips.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < total; i++) pips.appendChild(el("span", i < left ? "pip" : "pip used"));
-  slots.appendChild(pips);
+  if (total <= MAX_PIPS) {
+    const pips = el("span", "pips");
+    pips.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < total; i++) pips.appendChild(el("span", i < left ? "pip" : "pip used"));
+    slots.appendChild(pips);
+  }
   slots.appendChild(el("span", "slot-count", `${left} available, ${used} used`));
   return slots;
 }
@@ -497,6 +502,43 @@ function makeSpells(member) {
   }
   if (member.subclassSpellsMissing) {
     list.appendChild(el("p", "spells-none", "Couldn't load subclass spells (such as domain spells) from D&D Beyond, so they may be missing here."));
+  }
+  return list;
+}
+
+function makeFeatures(member) {
+  const list = el("div", "features");
+  for (const { title, features } of member.features) {
+    const group = el("div", "spell-level");
+    group.appendChild(el("h3", "spell-level-name", title));
+
+    const button = (feature, className) => {
+      const node = el("button", className, feature.name);
+      node.type = "button";
+      return infoTarget(node, `feature:${title}:${feature.name}`, () => ({
+        title: feature.name,
+        subtitle: feature.origin,
+        facts: feature.uses
+          ? [["Uses", `${feature.uses.total - feature.uses.used} of ${feature.uses.total} available`], ["Comes back", feature.uses.resets]]
+          : [],
+        html: feature.description,
+      }));
+    };
+
+    // Limited features get a row each with their uses; the rest sit together below.
+    for (const feature of features.filter((f) => f.uses)) {
+      const row = el("div", "feature-row");
+      row.appendChild(button(feature, "spell"));
+      row.appendChild(makeSlots(feature.uses, feature.uses.resets ?? ""));
+      group.appendChild(row);
+    }
+    const rest = features.filter((f) => !f.uses);
+    if (rest.length) {
+      const names = el("div", "spell-names");
+      for (const feature of rest) names.appendChild(button(feature, "spell"));
+      group.appendChild(names);
+    }
+    list.appendChild(group);
   }
   return list;
 }
@@ -580,6 +622,9 @@ function renderFeatured(member) {
 
   if (member.spells?.length) {
     panel.appendChild(collapsible("spells", "Spells", makeSpells(member)));
+  }
+  if (member.features?.length) {
+    panel.appendChild(collapsible("features", "Features & Traits", makeFeatures(member)));
   }
   return panel;
 }

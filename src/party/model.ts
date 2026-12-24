@@ -1,4 +1,5 @@
 import type { DdbCharacter, DdbModifier, DdbSpell } from "../types/character.js";
+import { characterFeatures, type FeatureGroup } from "./features.js";
 import { characterSpells, type SpellLevel } from "./spells.js";
 import {
   calculateAc,
@@ -46,6 +47,8 @@ export interface PartyMember {
   stats?: CharacterStats;
   /** Slots, cantrips and prepared spells by level. Empty for characters with none. */
   spells?: SpellLevel[];
+  /** Class features, racial traits, feats and background feature. */
+  features?: FeatureGroup[];
   /** True when subclass spells (such as domain spells) couldn't be looked up. */
   subclassSpellsMissing?: boolean;
   /** Set when the sheet could not be read (usually a private sheet). */
@@ -154,6 +157,7 @@ export function summarizeCharacter(
   const extras = char as unknown as CharacterExtras;
   const max = partyMaxHp(char);
   const current = max - (char.removedHitPoints ?? 0);
+  const stats = characterStats(char);
   return {
     id: char.id,
     name: char.name,
@@ -169,8 +173,9 @@ export function summarizeCharacter(
       level: c.level ?? null,
     })),
     inspiration: Boolean(extras.inspiration),
-    stats: characterStats(char),
+    stats,
     spells: characterSpells(char, subclassSpells),
+    features: characterFeatures(char, stats),
   };
 }
 
