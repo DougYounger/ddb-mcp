@@ -139,7 +139,6 @@ export interface SkillStat {
 export interface CharacterStats {
   proficiencyBonus: number;
   initiative: number;
-  passivePerception: number;
   abilities: AbilityStat[];
   skills: SkillStat[];
 }
@@ -197,14 +196,12 @@ export function characterStats(char: DdbCharacter): CharacterStats {
     return { name: skill.name, ability: ability.abbr, bonus, proficiency };
   });
 
-  const perception = skills.find((s) => s.name === "Perception")?.bonus ?? abilities[4].mod;
   const dex = abilities[1].mod;
   const initiative = dex + bonusFor(char, ["initiative"]) + (halfProf ? Math.floor(pb / 2) : 0);
 
   return {
     proficiencyBonus: pb,
     initiative,
-    passivePerception: 10 + perception + bonusFor(char, ["passive-perception"]),
     abilities,
     skills,
   };

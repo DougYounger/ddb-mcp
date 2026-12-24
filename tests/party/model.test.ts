@@ -108,6 +108,5 @@ describe("characterStats", () => {
     expect(skill("Insight")).toMatchObject({ bonus: 5, proficiency: "proficient" });
     expect(skill("Religion")).toMatchObject({ bonus: 4, proficiency: "expertise" });
     expect(skill("Perception")).toMatchObject({ bonus: 3, proficiency: "none" });
-    expect(stats.passivePerception).toBe(13);
   });
 });

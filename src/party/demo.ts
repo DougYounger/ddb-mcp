@@ -20,8 +20,7 @@ function demoStats(scores: number[], saveProf: number[], skills: Record<string, 
     const bonus = abilities[ab - 1].mod + (p === "expertise" ? pb * 2 : p === "proficient" ? pb : 0);
     return { name, ability: abbr[ab - 1], bonus, proficiency: p };
   });
-  const perception = skillStats.find((s) => s.name === "Perception")!.bonus;
-  return { proficiencyBonus: pb, initiative: abilities[1].mod, passivePerception: 10 + perception, abilities, skills: skillStats };
+  return { proficiencyBonus: pb, initiative: abilities[1].mod, abilities, skills: skillStats };
 }
 
 /** Made-up party for trying the display without a D&D Beyond login. */

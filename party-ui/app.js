@@ -285,7 +285,6 @@ function renderFeatured(member) {
   for (const [label, value] of [
     ["Proficiency", signed(stats.proficiencyBonus)],
     ["Initiative", signed(stats.initiative)],
-    ["Passive Perception", String(stats.passivePerception)],
   ]) {
     const chip = el("div", "chip");
     chip.appendChild(el("span", "chip-value", value));
