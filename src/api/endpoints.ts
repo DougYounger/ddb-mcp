@@ -9,17 +9,16 @@ export const ENDPOINTS = {
     // New-style gameplay endpoints (characterId in body/query, not path)
     updateHp: () => `${DDB_CHARACTER_SERVICE}/character/v5/life/hp/damage-taken`,
     updateLimitedUse: () => `${DDB_CHARACTER_SERVICE}/character/v5/action/limited-use`,
+    /** Body: characterId plus used counts such as `level1: 2`. Levels left out keep their count. */
+    setSpellSlots: () => `${DDB_CHARACTER_SERVICE}/character/v5/spell/slots`,
+    setPactMagic: () => `${DDB_CHARACTER_SERVICE}/character/v5/spell/pact-magic`,
+    updateDeathSaves: () => `${DDB_CHARACTER_SERVICE}/character/v5/life/death-saves`,
     setInspiration: () => `${DDB_CHARACTER_SERVICE}/character/v5/character/inspiration`,
     condition: () => `${DDB_CHARACTER_SERVICE}/character/v5/condition`,
     rest: {
       short: (characterId: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/rest/short?characterId=${characterId}`,
       long: (characterId: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/rest/long?characterId=${characterId}`,
     },
-    // Deprecated v5 endpoints (return 404, kept for reference)
-    updateSpellSlots: (id: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/${id}/spell/slots`,
-    updateDeathSaves: (id: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/${id}/life/death-saves`,
-    updateCurrency: (id: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/${id}/inventory/currency`,
-    updatePactMagic: (id: number) => `${DDB_CHARACTER_SERVICE}/character/v5/character/${id}/spell/pact-magic`,
     builder: {
       standardBuild: () => `${DDB_CHARACTER_SERVICE}/character/v5/builder/standard-build`,
       quickBuild: () => `${DDB_CHARACTER_SERVICE}/character/v5/builder/quick-build`,
@@ -44,7 +43,8 @@ export const ENDPOINTS = {
     updateAppearance: (field: string) => `${DDB_CHARACTER_SERVICE}/character/v5/description/${field}`,
     inventory: {
       addItems: () => `${DDB_CHARACTER_SERVICE}/character/v5/inventory/item`,
-      setGold: () => `${DDB_CHARACTER_SERVICE}/character/v5/inventory/currency/gold`,
+      setCoins: (coin: "copper" | "silver" | "electrum" | "gold" | "platinum") =>
+        `${DDB_CHARACTER_SERVICE}/character/v5/inventory/currency/${coin}`,
       setStartingType: () => `${DDB_CHARACTER_SERVICE}/character/v5/inventory/starting-type`,
     },
     delete: () => `${DDB_CHARACTER_SERVICE}/character/v5/character`,

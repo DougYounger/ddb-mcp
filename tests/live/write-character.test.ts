@@ -6,6 +6,7 @@ import {
   updateSpellSlots,
   updateDeathSaves,
 } from "../../src/tools/character.js";
+import { spellSlots } from "../../src/utils/spell-slots.js";
 import { ENDPOINTS } from "../../src/api/endpoints.js";
 import type { DdbCharacter } from "../../src/types/character.js";
 
@@ -25,13 +26,10 @@ async function fetchCharacterState(
 }
 
 /**
- * D&D Beyond deprecated v5 write endpoints in 2025-2026.
- * These tests verify the behavior of write operations:
- * - If the API still works: test write + rollback
- * - If deprecated: verify graceful deprecation message
+ * Each test writes to the live test character, then puts the old value back.
  */
 describe("Live: Write endpoints", () => {
-  it("should handle HP update (write or deprecation notice)", async () => {
+  it("should handle HP update and roll it back", async () => {
     const { client, testCharacterId } = await setupLiveCharacter();
 
     const result = await updateHp(client, {
@@ -40,21 +38,16 @@ describe("Live: Write endpoints", () => {
     });
     const text = result.content[0].text;
 
-    if (text.includes("temporarily unavailable")) {
-      // Deprecated — verify graceful message
-      expect(text).toContain("deprecated");
-      expect(text).toContain(String(testCharacterId));
-    } else {
-      // Still works — rollback the damage
-      expect(text).toContain("HP");
-      await updateHp(client, {
-        characterId: testCharacterId,
-        hpChange: 1,
-      });
-    }
+    expect(text).not.toContain("nothing was saved");
+    // Roll back the damage
+    expect(text).toContain("HP");
+    await updateHp(client, {
+      characterId: testCharacterId,
+      hpChange: 1,
+    });
   });
 
-  it("should handle currency update (write or deprecation notice)", async () => {
+  it("should handle currency update and roll it back", async () => {
     const { client, testCharacterId } = await setupLiveCharacter();
 
     const result = await updateCurrency(client, {
@@ -64,21 +57,17 @@ describe("Live: Write endpoints", () => {
     });
     const text = result.content[0].text;
 
-    if (text.includes("temporarily unavailable")) {
-      expect(text).toContain("deprecated");
-      expect(text).toContain(String(testCharacterId));
-    } else {
-      expect(text).toContain("gp");
-      // Rollback
-      await updateCurrency(client, {
-        characterId: testCharacterId,
-        currency: "gp",
-        delta: -1,
-      });
-    }
+    expect(text).not.toContain("nothing was saved");
+    expect(text).toContain("GP");
+    // Rollback
+    await updateCurrency(client, {
+      characterId: testCharacterId,
+      currency: "gp",
+      delta: -1,
+    });
   });
 
-  it("should handle death save update (write or deprecation notice)", async () => {
+  it("should handle death save update and roll it back", async () => {
     const { client, testCharacterId } = await setupLiveCharacter();
 
     const before = await fetchCharacterState(client, testCharacterId);
@@ -92,53 +81,43 @@ describe("Live: Write endpoints", () => {
     });
     const text = result.content[0].text;
 
-    if (text.includes("temporarily unavailable")) {
-      expect(text).toContain("deprecated");
-    } else {
-      // Rollback
-      await updateDeathSaves(client, {
-        characterId: testCharacterId,
-        type: "success",
-        count: originalSuccesses,
-      });
-      await updateDeathSaves(client, {
-        characterId: testCharacterId,
-        type: "failure",
-        count: originalFailures,
-      });
-    }
+    expect(text).not.toContain("nothing was saved");
+    // Rollback
+    await updateDeathSaves(client, {
+      characterId: testCharacterId,
+      type: "success",
+      count: originalSuccesses,
+    });
+    await updateDeathSaves(client, {
+      characterId: testCharacterId,
+      type: "failure",
+      count: originalFailures,
+    });
   });
 
-  it("should handle spell slot update (write or deprecation notice)", async () => {
+  it("should handle spell slot update and roll it back", async () => {
     const { client, testCharacterId } = await setupLiveCharacter();
 
     const before = await fetchCharacterState(client, testCharacterId);
-    const slots = before.spellSlots;
+    const slots = spellSlots(before, 1);
+    if (!slots) return; // Character has no spell slots — skip
 
-    if (!slots || slots.length === 0 || !slots.some((s) => s.available > 0)) {
-      return; // Character has no spell slots — skip
-    }
-
-    const slotLevel = slots.find((s) => s.available > 0)!;
-    const originalUsed = slotLevel.used;
-    const newUsed = Math.min(originalUsed + 1, slotLevel.available);
+    const originalUsed = slots.used;
+    const newUsed = originalUsed < slots.total ? originalUsed + 1 : originalUsed - 1;
 
     const result = await updateSpellSlots(client, {
       characterId: testCharacterId,
-      level: slotLevel.level,
+      level: 1,
       used: newUsed,
     });
     const text = result.content[0].text;
 
-    if (text.includes("temporarily unavailable")) {
-      expect(text).toContain("deprecated");
-    } else {
-      // Rollback
-      await updateSpellSlots(client, {
-        characterId: testCharacterId,
-        level: slotLevel.level,
-        used: originalUsed,
-      });
-    }
+    expect(text).not.toContain("nothing was saved");
+    // Rollback
+    await updateSpellSlots(client, {
+      characterId: testCharacterId,
+      level: 1,
+      used: originalUsed,
+    });
   });
 });

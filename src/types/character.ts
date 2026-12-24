@@ -29,17 +29,16 @@ export interface DdbCharacter {
   feats: DdbFeat[];
   notes: DdbNotes;
   level?: number;
-  pactMagic?: {
-    level: number;
-    used: number;
-    available: number;
-  } | null;
-  spellSlots?: Array<{
-    level: number;
-    used: number;
-    available: number;
-  }>;
+  /** Used slots only: `available` is always 0 here. See utils/spell-slots.ts for totals. */
+  pactMagic?: DdbSlotEntry[] | null;
+  spellSlots?: DdbSlotEntry[] | null;
   hitDiceUsed?: number;
+}
+
+export interface DdbSlotEntry {
+  level: number;
+  used: number;
+  available: number;
 }
 
 export interface DdbRace {
@@ -112,7 +111,7 @@ export interface DdbSpell {
     } | null;
     activation: {
       activationTime: number;
-      activationType: number; // 1=Action, 3=Bonus Action, 6=Reaction
+      activationType: number; // 1=Action, 2=No Action, 3=Bonus Action, 4=Reaction, 6=Minute, 7=Hour, 8=Special
     } | null;
     components: number[] | null; // 1=V, 2=S, 3=M
     componentsDescription: string | null;
@@ -158,7 +157,7 @@ export interface DdbTraits {
 export interface DdbLimitedUse {
   maxUses: number;
   numberUsed: number;
-  resetType: number; // 1 = Long Rest, 2 = Short Rest
+  resetType: number; // 1 = Short Rest, 2 = Long Rest
   resetTypeDescription: string;
 }
 

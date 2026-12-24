@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { updateHp, updateSpellSlots, updateDeathSaves, updateCurrency, useAbility } from "../../src/tools/character.js";
+import { HttpError } from "../../src/resilience/index.js";
 import type { DdbClient } from "../../src/api/client.js";
 import type { DdbCharacter } from "../../src/types/character.js";
 
@@ -156,8 +157,8 @@ describe("updateSpellSlots", () => {
     });
 
     expect(mockClient.put).toHaveBeenCalledWith(
-      expect.stringContaining("/character/v5/character/123/spell/slots"),
-      { level: 3, used: 2 },
+      expect.stringContaining("/character/v5/spell/slots"),
+      { characterId: 123, level3: 2 },
       ["character:123"]
     );
     expect(result.content[0].text).toContain("Updated level 3 spell slots to 2 used");
@@ -185,6 +186,12 @@ describe("updateSpellSlots", () => {
     expect(result.content[0].text).toContain("Spell slot level must be between 1 and 9");
   });
 
+  it("says so when D&D Beyond can't find the character", async () => {
+    vi.mocked(mockClient.put).mockRejectedValue(new HttpError("404", 404));
+    const result = await updateSpellSlots(mockClient, { characterId: 123, level: 3, used: 2 });
+    expect(result.content[0].text).toContain("nothing was saved");
+  });
+
   it("should reject negative used slots", async () => {
     const result = await updateSpellSlots(mockClient, {
       characterId: 123,
@@ -202,6 +209,8 @@ describe("updateDeathSaves", () => {
 
   beforeEach(() => {
     mockClient = {
+      get: vi.fn().mockResolvedValue({ ...mockCharacter, deathSaves: { failCount: 1, successCount: 0, isStabilized: false } }),
+      invalidateCache: vi.fn(),
       put: vi.fn().mockResolvedValue({}),
     } as unknown as DdbClient;
   });
@@ -214,8 +223,8 @@ describe("updateDeathSaves", () => {
     });
 
     expect(mockClient.put).toHaveBeenCalledWith(
-      expect.stringContaining("/character/v5/character/123/life/death-saves"),
-      { successCount: 2 },
+      expect.stringContaining("/character/v5/life/death-saves"),
+      { characterId: 123, successCount: 2, failCount: 1 },
       ["character:123"]
     );
     expect(result.content[0].text).toContain("Updated death saves: 2 successes");
@@ -229,8 +238,8 @@ describe("updateDeathSaves", () => {
     });
 
     expect(mockClient.put).toHaveBeenCalledWith(
-      expect.stringContaining("/character/v5/character/123/life/death-saves"),
-      { failCount: 1 },
+      expect.stringContaining("/character/v5/life/death-saves"),
+      { characterId: 123, successCount: 0, failCount: 1 },
       ["character:123"]
     );
     expect(result.content[0].text).toContain("Updated death saves: 1 failure");
@@ -287,17 +296,17 @@ describe("updateCurrency", () => {
     });
 
     expect(mockClient.put).toHaveBeenCalledWith(
-      expect.stringContaining("/character/v5/character/123/inventory/currency"),
-      { gp: 150 },
+      expect.stringContaining("/character/v5/inventory/currency/gold"),
+      { characterId: 123, amount: 150 },
       ["character:123"]
     );
     expect(result.content[0].text).toContain("Set GP to 150");
   });
 
   it("should update all currency types", async () => {
-    const currencies = ["cp", "sp", "ep", "gp", "pp"] as const;
+    const currencies = { cp: "copper", sp: "silver", ep: "electrum", gp: "gold", pp: "platinum" } as const;
 
-    for (const currency of currencies) {
+    for (const [currency, coin] of Object.entries(currencies) as Array<[keyof typeof currencies, string]>) {
       await updateCurrency(mockClient, {
         characterId: 123,
         currency,
@@ -305,8 +314,8 @@ describe("updateCurrency", () => {
       });
 
       expect(mockClient.put).toHaveBeenCalledWith(
-        expect.anything(),
-        { [currency]: 10 },
+        expect.stringContaining(`/inventory/currency/${coin}`),
+        { characterId: 123, amount: 10 },
         ["character:123"]
       );
     }
@@ -330,6 +339,7 @@ describe("useAbility", () => {
   beforeEach(() => {
     mockClient = {
       get: vi.fn().mockResolvedValue(mockCharacterWithActions),
+      invalidateCache: vi.fn(),
       getRaw: vi.fn(),
       put: vi.fn().mockResolvedValue({}),
     } as unknown as DdbClient;
@@ -354,6 +364,22 @@ describe("useAbility", () => {
     );
     expect(result.content[0].text).toContain("Action Surge");
     expect(result.content[0].text).toContain("1/1 uses expended");
+  });
+
+  it("works out uses that depend on an ability modifier", async () => {
+    const eyes = {
+      id: 7, entityTypeId: 8, name: "Eyes of the Grave", componentId: 1, componentTypeId: 1,
+      limitedUse: { maxUses: 0, numberUsed: 2, resetType: 2, resetTypeDescription: "Long Rest", statModifierUsesId: 5, operator: 1 },
+    };
+    const character = { ...mockCharacter, stats: [{ id: 5, value: 16 }], bonusStats: [], overrideStats: [], modifiers: {}, actions: { class: [eyes] } };
+    vi.mocked(mockClient.get).mockResolvedValue(character);
+
+    const used = await useAbility(mockClient, { characterId: 123, abilityName: "Eyes of the Grave" });
+    expect(used.content[0].text).toBe("Eyes of the Grave: 3/3 uses expended.");
+
+    const tooMany = await useAbility(mockClient, { characterId: 123, abilityName: "Eyes of the Grave", uses: 4 });
+    expect(tooMany.content[0].text).toContain("between 0 and 3");
+    expect(mockClient.put).toHaveBeenCalledTimes(1);
   });
 
   it("should reject empty ability name", async () => {
