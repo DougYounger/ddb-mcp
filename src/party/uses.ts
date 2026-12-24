@@ -1,5 +1,5 @@
 import type { PartyMember } from "./model.js";
-import type { SlotCount } from "./spells.js";
+import type { SlotCount } from "../utils/spell-slots.js";
 
 /** What a use counter belongs to: a spell level, Warlock slots, or a limited feature. */
 export type UseTarget =

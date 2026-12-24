@@ -1,5 +1,6 @@
 import type { DdbCharacter, DdbSpell } from "../types/character.js";
 import { ABILITY_NAMES } from "../utils/character-calculations.js";
+import { castingClasses, ownSlots, pactSlots, spellSlots, type CasterClass, type SlotCount } from "../utils/spell-slots.js";
 
 export interface PartySpell {
   name: string;
@@ -24,11 +25,6 @@ export interface SpellDetails {
   description: string;
 }
 
-export interface SlotCount {
-  total: number;
-  used: number;
-}
-
 export interface SpellLevel {
   /** 0 is cantrips. */
   level: number;
@@ -36,26 +32,6 @@ export interface SpellLevel {
   /** Warlock slots, which are tracked apart from the others. */
   pactSlots: SlotCount | null;
   spells: PartySpell[];
-}
-
-interface SpellRules {
-  levelSpellSlots?: number[][] | null;
-  levelPreparedSpellMaxes?: Array<number | null> | null;
-  levelSpellKnownMaxes?: Array<number | null> | null;
-  multiClassSpellSlotDivisor?: number | null;
-}
-
-/** Class fields for spellcasting that the shared type doesn't declare. */
-interface CasterClass {
-  id: number;
-  level: number;
-  definition: { name: string; canCastSpells?: boolean; spellPrepareType?: number | null; spellRules?: SpellRules | null };
-  subclassDefinition: { id?: number; canCastSpells?: boolean } | null;
-}
-
-interface SlotEntry {
-  level: number;
-  used: number;
 }
 
 /** Spell definition fields that the shared type doesn't declare. */
@@ -116,53 +92,6 @@ type SheetSpell = Omit<DdbSpell, "definition"> & {
 
 interface SpellExtras {
   classSpells?: Array<{ characterClassId: number; spells?: SheetSpell[] | null }> | null;
-  spellSlots?: SlotEntry[] | null;
-  pactMagic?: SlotEntry[] | null;
-}
-
-/** Slots by combined caster level, for characters with more than one casting class. */
-const MULTICLASS_SLOTS = [
-  [], [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2],
-  [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1],
-  [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1, 1],
-  [4, 3, 3, 3, 3, 1, 1, 1, 1], [4, 3, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 3, 2, 2, 1, 1],
-];
-
-function castingClasses(char: DdbCharacter): CasterClass[] {
-  return ((char.classes ?? []) as unknown as CasterClass[]).filter(
-    (c) => c.definition.canCastSpells || c.subclassDefinition?.canCastSpells,
-  );
-}
-
-function ownSlots(cls: CasterClass): number[] {
-  return cls.definition.spellRules?.levelSpellSlots?.[cls.level] ?? [];
-}
-
-const isPactCaster = (cls: CasterClass) => cls.definition.name === "Warlock";
-
-/** Slots per level (index 0 is 1st level). D&D Beyond only stores how many are used. */
-function slotTotals(char: DdbCharacter): number[] {
-  const casters = castingClasses(char).filter((c) => !isPactCaster(c));
-  if (casters.length === 0) return [];
-  if (casters.length === 1) return ownSlots(casters[0]);
-  const casterLevel = casters.reduce((sum, c) => {
-    const share = c.level / (c.definition.spellRules?.multiClassSpellSlotDivisor || 1);
-    return sum + (c.definition.name === "Artificer" ? Math.ceil(share) : Math.floor(share));
-  }, 0);
-  return MULTICLASS_SLOTS[Math.min(casterLevel, 20)];
-}
-
-function pactTotals(char: DdbCharacter): number[] {
-  const warlock = castingClasses(char).find(isPactCaster);
-  return warlock ? ownSlots(warlock) : [];
-}
-
-function countSlots(totals: number[], entries: SlotEntry[] | null | undefined, level: number): SlotCount | null {
-  const total = totals[level - 1] ?? 0;
-  if (total <= 0) return null;
-  const used = Array.isArray(entries) ? (entries.find((e) => e.level === level)?.used ?? 0) : 0;
-  // After a level or class change the sheet can hold more used slots than exist.
-  return { total, used: Math.min(Math.max(used, 0), total) };
 }
 
 /** True when the class picks from a longer list each day, so unprepared spells must be left out. */
@@ -232,14 +161,12 @@ export function characterSpells(char: DdbCharacter, subclassSpells: DdbSpell[] =
   }
   for (const spell of subclassSpells) add(spell, true);
 
-  const regular = slotTotals(char);
-  const pact = pactTotals(char);
   const levels: SpellLevel[] = [];
   for (let level = 0; level <= 9; level++) {
-    const slots = level > 0 ? countSlots(regular, extras.spellSlots, level) : null;
-    const pactSlots = level > 0 ? countSlots(pact, extras.pactMagic, level) : null;
+    const slots = spellSlots(char, level);
+    const pact = pactSlots(char, level);
     const spells = [...(byLevel.get(level)?.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name));
-    if (slots || pactSlots || spells.length > 0) levels.push({ level, slots, pactSlots, spells });
+    if (slots || pact || spells.length > 0) levels.push({ level, slots, pactSlots: pact, spells });
   }
   return levels;
 }

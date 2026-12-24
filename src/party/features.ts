@@ -1,6 +1,7 @@
 import type { DdbCharacter } from "../types/character.js";
 import type { CharacterStats } from "./model.js";
-import type { SlotCount } from "./spells.js";
+import { limitedUseTotal, type LimitedUse, type UsesByLevel } from "../utils/limited-use.js";
+import type { SlotCount } from "../utils/spell-slots.js";
 
 export interface FeatureUses extends SlotCount {
   /** The sheet entry that tracks these uses, needed to change them. */
@@ -30,8 +31,7 @@ interface Definition {
   description?: string | null;
   requiredLevel?: number | null;
   hideInSheet?: boolean;
-  /** Uses by class level, for features that gain more as the class levels up. */
-  limitedUse?: Array<{ level: number | null; uses: number }> | null;
+  limitedUse?: UsesByLevel;
 }
 
 /** Class features nest their fields under `definition`; some subclass features are flat. */
@@ -42,16 +42,6 @@ interface RawClass {
   definition: { name: string };
   classFeatures?: RawFeature[] | null;
   subclassDefinition?: { name: string; classFeatures?: RawFeature[] | null } | null;
-}
-
-interface LimitedUse {
-  maxUses?: number | null;
-  numberUsed?: number | null;
-  resetType?: number | null;
-  statModifierUsesId?: number | null;
-  operator?: number | null;
-  useProficiencyBonus?: boolean;
-  proficiencyBonusOperator?: number | null;
 }
 
 interface RawAction {
@@ -89,20 +79,9 @@ const RESETS: Record<number, string> = { 1: "Short rest", 2: "Long rest" };
 
 function countUses(action: RawAction, definition: Definition | null, level: number, stats: CharacterStats): FeatureUses | null {
   const use = action.limitedUse;
-  if (!use || use.maxUses === -1) return null;
-  let total = use.maxUses ?? 0;
-  if (use.statModifierUsesId) {
-    const mod = stats.abilities[use.statModifierUsesId - 1]?.mod ?? 0;
-    // Such features always allow at least one use, even with a low ability.
-    total = Math.max(1, use.operator === 2 ? total * mod : total + mod);
-  }
-  if (use.useProficiencyBonus) {
-    total = use.proficiencyBonusOperator === 2 ? total * stats.proficiencyBonus : total + stats.proficiencyBonus;
-  }
-  if (total <= 0) {
-    const reached = (definition?.limitedUse ?? []).filter((l) => (l.level ?? 1) <= level);
-    total = reached.sort((a, b) => (b.level ?? 1) - (a.level ?? 1))[0]?.uses ?? 0;
-  }
+  if (!use) return null;
+  const abilityMod = (id: number) => stats.abilities[id - 1]?.mod ?? 0;
+  const total = limitedUseTotal(use, abilityMod, stats.proficiencyBonus, definition?.limitedUse, level);
   if (total <= 0) return null;
   const used = Math.min(Math.max(use.numberUsed ?? 0, 0), total);
   return { id: String(action.id), entityTypeId: String(action.entityTypeId), total, used, resets: RESETS[use.resetType ?? 0] ?? null };
