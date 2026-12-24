@@ -20,7 +20,11 @@ function demoStats(scores: number[], saveProf: number[], skills: Record<string, 
     const bonus = abilities[ab - 1].mod + (p === "expertise" ? pb * 2 : p === "proficient" ? pb : 0);
     return { name, ability: abbr[ab - 1], bonus, proficiency: p };
   });
-  return { proficiencyBonus: pb, initiative: abilities[1].mod, abilities, skills: skillStats };
+  const wis = abilities[4].mod;
+  return {
+    ac: 18,
+    spellcasting: [{ className: "Cleric", ability: "WIS", mod: wis, attack: pb + wis, saveDc: 8 + pb + wis }],
+    proficiencyBonus: pb, initiative: abilities[1].mod, abilities, skills: skillStats };
 }
 
 /** Made-up party for trying the display without a D&D Beyond login. */

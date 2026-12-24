@@ -150,7 +150,7 @@ If this repo's own `.mcp.json` still points at someone else's absolute path (e.g
 
 ## Party display
 
-A local web page for the table: pick a campaign and every character shows on its own card. It is meant to be shown to players on a monitor or laptop, so it never shows hit point or AC numbers.
+A local web page for the table: pick a campaign and every character shows on its own card. It is meant to be shown to players on a monitor or laptop, so it never shows hit point numbers. AC appears only for the featured character.
 
 ```bash
 npm run build
@@ -165,7 +165,7 @@ Then open http://localhost:4747. The page only listens on this computer and refr
 - **Your own portraits per state (optional).** Put images in `~/.dndbeyond-mcp/party/portraits/<character id>/` named `healthy`, `hurt`, `bloodied`, `critical`, `down` or `default` (`.png`, `.jpg`, `.webp` or `.gif`). A matching image replaces the D&D Beyond portrait for that state, so you can use art with different expressions.
 - **Dashboard lamps** on every card switch on and off with a click: Concentrating, Easy target (attacks against them have advantage) and Hard to hit (attacks against them have disadvantage).
 - **Effects:** hover a card and click **+** to add spells such as Bless or Protection from Evil and Good, other states such as Raging, or conditions. Click an icon to remove it, and hover any icon for a reminder of what it does. Conditions and Inspiration set on the D&D Beyond sheet show up on their own, marked with a gold dot. Clicking one removes it from the D&D Beyond sheet too, if your account is allowed to edit that character.
-- **Featured character:** hover a card and click **Feature** to move that character into the big panel on the right. It shows a larger portrait, the same lamps and effects, and the character's ability scores, saves, skills, proficiency bonus and initiative. Click **Back to column** to return it.
+- **Featured character:** hover a card and click **Feature** to move that character into the big panel on the right. It shows a larger portrait, the same lamps and effects, and the character's ability scores, saves, skills, AC, proficiency bonus, initiative, and spell modifier, spell attack and save DC. Click **Back to column** to return it.
 - **Hide a character** (an absent player, a retired PC): hover the card and click **Hide**. Hidden characters are listed in the **Hidden** menu in the header; pick one there to bring it back. Hidden characters' sheets aren't fetched.
 - Lamps, effects and hidden characters are saved in `~/.dndbeyond-mcp/party/state.json`. **Clear effects** in the header (click twice) wipes the lamps and effects for the campaign; hidden characters stay hidden.
 - Players' sheets must be readable by your account. A sheet that isn't shows a note on its card.

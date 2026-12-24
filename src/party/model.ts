@@ -1,5 +1,7 @@
-import type { DdbCharacter } from "../types/character.js";
+import type { DdbCharacter, DdbModifier } from "../types/character.js";
 import {
+  calculateAc,
+  ABILITY_SUBTYPE_MAP,
   calculateMaxHp,
   computeFinalAbilityScore,
   computeLevel,
@@ -50,6 +52,54 @@ interface CharacterExtras {
   decorations?: { avatarUrl?: string | null } | null;
   conditions?: Array<{ id: number; level: number | null }> | null;
   inspiration?: boolean | null;
+  /** Manual adjustments made on the sheet, such as an overridden AC. */
+  characterValues?: Array<{ typeId: number; value: unknown }> | null;
+}
+
+/** Extra item fields that decide whether its bonuses apply. */
+interface ItemExtras {
+  equipped: boolean;
+  isAttuned?: boolean;
+  definition: { id?: number; canEquip?: boolean; canAttune?: boolean };
+}
+
+/** Extra class fields for spellcasting. */
+interface CasterExtras {
+  definition: { name: string; spellCastingAbilityId?: number | null };
+  subclassDefinition: { spellCastingAbilityId?: number | null } | null;
+}
+
+/**
+ * The sheet's modifiers without those that don't apply right now: items that
+ * aren't worn or attuned, and bonuses that only count in some situations.
+ */
+function activeModifiers(char: DdbCharacter): Record<string, DdbModifier[]> {
+  const items = (char.inventory ?? []) as unknown as ItemExtras[];
+  const isActive = (item: ItemExtras) =>
+    (item.equipped || item.definition.canEquip === false) && (!item.definition.canAttune || Boolean(item.isAttuned));
+
+  const active: Record<string, DdbModifier[]> = {};
+  for (const [source, list] of Object.entries(char.modifiers ?? {})) {
+    if (!Array.isArray(list)) continue;
+    active[source] = list.filter((m) => {
+      if (m.type === "bonus" && (m as { restriction?: string | null }).restriction) return false;
+      if (source !== "item") return true;
+      const owners = items.filter((i) => i.definition.id === m.componentId);
+      return owners.length === 0 || owners.some(isActive);
+    });
+  }
+  return active;
+}
+
+/** Ability score, including items that set it to a fixed value (Headband of Intellect). */
+function abilityScore(char: DdbCharacter, modifiers: Record<string, DdbModifier[]>, id: number): number {
+  const score = computeFinalAbilityScore(char.stats ?? [], char.bonusStats ?? [], char.overrideStats ?? [], modifiers, id);
+  if ((char.overrideStats ?? []).find((s) => s.id === id)?.value != null) return score;
+  const setValues = Object.values(modifiers)
+    .flat()
+    .filter((m) => m.type === "set" && m.subType === ABILITY_SUBTYPE_MAP[id])
+    .map((m) => m.value ?? 0);
+  return Math.max(score, ...setValues);
 }
 
 /**
@@ -60,17 +110,12 @@ interface CharacterExtras {
 export function partyMaxHp(char: DdbCharacter): number {
   if (char.overrideHitPoints != null) return char.overrideHitPoints;
   const level = computeLevel(char);
-  const con = computeFinalAbilityScore(
-    char.stats ?? [],
-    char.bonusStats ?? [],
-    char.overrideStats ?? [],
-    char.modifiers ?? {},
-    3,
-  );
+  const modifiers = activeModifiers(char);
+  const con = abilityScore(char, modifiers, 3);
   const conMod = Math.floor((con - 10) / 2);
   let perLevel = 0;
-  for (const list of Object.values(char.modifiers ?? {})) {
-    for (const m of list ?? []) {
+  for (const list of Object.values(modifiers)) {
+    for (const m of list) {
       if (m.type === "bonus" && m.subType === "hit-points-per-level") perLevel += m.value ?? 0;
     }
   }
@@ -136,7 +181,18 @@ export interface SkillStat {
   proficiency: "none" | "half" | "proficient" | "expertise";
 }
 
+export interface SpellcastingStat {
+  className: string;
+  ability: string;
+  mod: number;
+  attack: number;
+  saveDc: number;
+}
+
 export interface CharacterStats {
+  ac: number;
+  /** One entry per spellcasting class; empty for characters without one. */
+  spellcasting: SpellcastingStat[];
   proficiencyBonus: number;
   initiative: number;
   abilities: AbilityStat[];
@@ -146,15 +202,46 @@ export interface CharacterStats {
 const ABILITY_FULL = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
 const ABILITY_ABBR = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 
-function bonusFor(char: DdbCharacter, subTypes: string[]): number {
+function bonusFor(modifiers: Record<string, DdbModifier[]>, subTypes: string[]): number {
   let total = 0;
-  for (const list of Object.values(char.modifiers ?? {})) {
-    if (!Array.isArray(list)) continue;
+  for (const list of Object.values(modifiers)) {
     for (const m of list) {
       if (m.type === "bonus" && subTypes.includes(m.subType)) total += m.value ?? 0;
     }
   }
   return total;
+}
+
+/** Used when the sheet doesn't say which ability a class casts with. */
+const CASTING_ABILITY: Record<string, number> = {
+  Artificer: 4, Bard: 6, Cleric: 5, Druid: 5, Paladin: 6, Ranger: 5, Sorcerer: 6, Warlock: 6, Wizard: 4,
+};
+
+/** AC from worn armor, shield and bonuses, honoring manual changes on the sheet. */
+function armorClass(char: DdbCharacter, modifiers: Record<string, DdbModifier[]>, dexScore: number): number {
+  const values = (char as unknown as CharacterExtras).characterValues ?? [];
+  // D&D Beyond's typeIds: 1 = AC override, 2 = extra magic bonus, 3 = extra misc bonus.
+  const manual = (typeId: number) => {
+    const value = values.find((v) => v.typeId === typeId)?.value;
+    return value == null || value === "" ? null : Number(value);
+  };
+  const override = manual(1);
+  if (override !== null) return override;
+
+  const armored = (char.inventory ?? []).some((i) => i.equipped && /armor/i.test(i.definition.type ?? ""));
+  const wrongKind = armored ? "unarmored-armor-class" : "armored-armor-class";
+  const applicable = Object.fromEntries(
+    Object.entries(modifiers).map(([source, list]) => [source, list.filter((m) => m.subType !== wrongKind)]),
+  );
+  const ac = calculateAc({
+    ...char,
+    inventory: char.inventory ?? [],
+    stats: char.stats ?? [],
+    bonusStats: char.bonusStats ?? [],
+    overrideStats: [...(char.overrideStats ?? []).filter((s) => s.id !== 2), { id: 2, value: dexScore }],
+    modifiers: applicable,
+  });
+  return ac + (manual(2) ?? 0) + (manual(3) ?? 0);
 }
 
 /**
@@ -163,18 +250,18 @@ function bonusFor(char: DdbCharacter, subTypes: string[]): number {
  * such as a Cloak of Protection.
  */
 export function characterStats(char: DdbCharacter): CharacterStats {
-  const modifiers = char.modifiers ?? {};
+  const modifiers = activeModifiers(char);
   const pb = calculateProficiencyBonus(computeLevel(char));
   const has = (subType: string, type: string) => hasModifierBySubType(modifiers, subType, type);
   const halfProf = has("ability-checks", "half-proficiency");
 
   const abilities: AbilityStat[] = ABILITY_ABBR.map((abbr, idx) => {
     const id = idx + 1;
-    const score = computeFinalAbilityScore(char.stats ?? [], char.bonusStats ?? [], char.overrideStats ?? [], modifiers, id);
+    const score = abilityScore(char, modifiers, id);
     const mod = Math.floor((score - 10) / 2);
     const saveSub = SAVING_THROW_SUBTYPES[id];
     const saveProficient = has(saveSub, "proficiency");
-    const save = mod + (saveProficient ? pb : 0) + bonusFor(char, [saveSub, "saving-throws"]);
+    const save = mod + (saveProficient ? pb : 0) + bonusFor(modifiers, [saveSub, "saving-throws"]);
     return { id, abbr, name: ABILITY_FULL[idx], score, mod, save, saveProficient };
   });
 
@@ -192,14 +279,33 @@ export function characterStats(char: DdbCharacter): CharacterStats {
       proficiency = "half";
       profPart = Math.floor(pb / 2);
     }
-    const bonus = ability.mod + profPart + bonusFor(char, [skill.subType, "ability-checks"]);
+    const bonus = ability.mod + profPart + bonusFor(modifiers, [skill.subType, "ability-checks"]);
     return { name: skill.name, ability: ability.abbr, bonus, proficiency };
   });
 
   const dex = abilities[1].mod;
-  const initiative = dex + bonusFor(char, ["initiative"]) + (halfProf ? Math.floor(pb / 2) : 0);
+  const initiative = dex + bonusFor(modifiers, ["initiative"]) + (halfProf ? Math.floor(pb / 2) : 0);
+
+  const spellcasting: SpellcastingStat[] = [];
+  for (const cls of (char.classes ?? []) as unknown as CasterExtras[]) {
+    const className = cls.definition.name;
+    const abilityId =
+      cls.definition.spellCastingAbilityId ?? cls.subclassDefinition?.spellCastingAbilityId ?? CASTING_ABILITY[className];
+    const ability = abilities[(abilityId ?? 0) - 1];
+    if (!ability) continue;
+    const prefix = className.toLowerCase();
+    spellcasting.push({
+      className,
+      ability: ability.abbr,
+      mod: ability.mod,
+      attack: pb + ability.mod + bonusFor(modifiers, ["spell-attacks", `${prefix}-spell-attacks`]),
+      saveDc: 8 + pb + ability.mod + bonusFor(modifiers, ["spell-save-dc", `${prefix}-spell-save-dc`]),
+    });
+  }
 
   return {
+    ac: armorClass(char, modifiers, abilities[1].score),
+    spellcasting,
     proficiencyBonus: pb,
     initiative,
     abilities,

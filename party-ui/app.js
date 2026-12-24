@@ -282,10 +282,21 @@ function renderFeatured(member) {
   if (!stats) return panel;
 
   const chips = el("div", "chips");
-  for (const [label, value] of [
-    ["Proficiency", signed(stats.proficiencyBonus)],
+  const entries = [
+    ["AC", String(stats.ac)],
+    ["Proficiency Bonus", signed(stats.proficiencyBonus)],
     ["Initiative", signed(stats.initiative)],
-  ]) {
+  ];
+  for (const s of stats.spellcasting) {
+    // Name the class only when there is more than one to tell apart.
+    const prefix = stats.spellcasting.length > 1 ? `${s.className} ` : "";
+    entries.push(
+      [`${prefix}Spell Modifier`, signed(s.mod)],
+      [`${prefix}Spell Attack`, signed(s.attack)],
+      [`${prefix}Spell Save DC`, String(s.saveDc)],
+    );
+  }
+  for (const [label, value] of entries) {
     const chip = el("div", "chip");
     chip.appendChild(el("span", "chip-value", value));
     chip.appendChild(el("span", "chip-label", label));

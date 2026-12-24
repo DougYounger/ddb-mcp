@@ -110,3 +110,53 @@ describe("characterStats", () => {
     expect(skill("Perception")).toMatchObject({ bonus: 3, proficiency: "none" });
   });
 });
+
+describe("AC and spellcasting", () => {
+  const wis16 = [{ id: 2, value: 14 }, { id: 3, value: 14 }, { id: 5, value: 16 }];
+  const item = (id: number, type: string, extra: Record<string, unknown> = {}, def: Record<string, unknown> = {}) => ({
+    id, equipped: true, quantity: 1, ...extra, definition: { id, name: `Item ${id}`, type, ...def },
+  });
+  const stats = async (overrides: Record<string, unknown>) =>
+    (await import("../../src/party/model.js")).characterStats(char({ stats: wis16, ...overrides }));
+
+  it("adds armor, shield and only the magic items in use", async () => {
+    const inventory = [
+      item(1, "Heavy Armor", {}, { armorClass: 16 }),
+      item(2, "Shield", {}, { armorClass: 2 }),
+      item(3, "Ring", { isAttuned: true }, { canAttune: true }),
+      item(4, "Wondrous item", { isAttuned: false }, { canAttune: true }),
+      item(5, "Wondrous item", { equipped: false }),
+    ];
+    const bonus = (componentId: number, subType: string) => ({ type: "bonus", subType, value: 1, componentId });
+    const modifiers = {
+      item: [3, 4, 5].flatMap((id) => [bonus(id, "armor-class"), bonus(id, "saving-throws")]),
+      class: [{ type: "bonus", subType: "unarmored-armor-class", value: 5 }],
+    };
+    const s = await stats({ inventory, modifiers });
+    expect(s.ac).toBe(16 + 2 + 1);
+    expect(s.abilities[4].save).toBe(3 + 1);
+  });
+
+  it("uses Dexterity without armor, and manual changes from the sheet", async () => {
+    expect((await stats({ inventory: [] })).ac).toBe(12);
+    expect((await stats({ inventory: [], characterValues: [{ typeId: 3, value: 2 }] })).ac).toBe(14);
+    expect((await stats({ inventory: [], characterValues: [{ typeId: 1, value: 21 }] })).ac).toBe(21);
+  });
+
+  it("works out spell modifier, attack and save DC", async () => {
+    const modifiers = { item: [{ type: "bonus", subType: "spell-save-dc", value: 1 }] };
+    expect((await stats({ modifiers })).spellcasting).toEqual([
+      { className: "Cleric", ability: "WIS", mod: 3, attack: 5, saveDc: 14 },
+    ]);
+  });
+
+  it("leaves spellcasting empty for a class without it", async () => {
+    const classes = [{ id: 1, definition: { id: 1, name: "Fighter" }, subclassDefinition: null, level: 4, isStartingClass: true, classFeatures: [] }];
+    expect((await stats({ classes })).spellcasting).toEqual([]);
+  });
+
+  it("uses an item that sets an ability score", async () => {
+    const modifiers = { item: [{ type: "set", subType: "wisdom-score", value: 19 }] };
+    expect((await stats({ modifiers })).abilities[4]).toMatchObject({ score: 19, mod: 4 });
+  });
+});
