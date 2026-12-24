@@ -1,4 +1,5 @@
-import type { DdbCharacter, DdbModifier } from "../types/character.js";
+import type { DdbCharacter, DdbModifier, DdbSpell } from "../types/character.js";
+import { characterSpells, type SpellLevel } from "./spells.js";
 import {
   calculateAc,
   ABILITY_SUBTYPE_MAP,
@@ -43,6 +44,10 @@ export interface PartyMember {
   inspiration: boolean;
   /** Ability scores, saves and skills. Absent when the sheet wasn't read. */
   stats?: CharacterStats;
+  /** Slots, cantrips and prepared spells by level. Empty for characters with none. */
+  spells?: SpellLevel[];
+  /** True when subclass spells (such as domain spells) couldn't be looked up. */
+  subclassSpellsMissing?: boolean;
   /** Set when the sheet could not be read (usually a private sheet). */
   unavailable?: string;
 }
@@ -141,7 +146,11 @@ function formatClasses(char: DdbCharacter): string {
     .join(" / ");
 }
 
-export function summarizeCharacter(char: DdbCharacter, player: string | null = null): PartyMember {
+export function summarizeCharacter(
+  char: DdbCharacter,
+  player: string | null = null,
+  subclassSpells: DdbSpell[] = [],
+): PartyMember {
   const extras = char as unknown as CharacterExtras;
   const max = partyMaxHp(char);
   const current = max - (char.removedHitPoints ?? 0);
@@ -161,6 +170,7 @@ export function summarizeCharacter(char: DdbCharacter, player: string | null = n
     })),
     inspiration: Boolean(extras.inspiration),
     stats: characterStats(char),
+    spells: characterSpells(char, subclassSpells),
   };
 }
 

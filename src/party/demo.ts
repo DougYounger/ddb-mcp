@@ -1,4 +1,5 @@
 import type { CharacterStats, PartyMember } from "./model.js";
+import type { PartySpell, SpellLevel } from "./spells.js";
 import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
 
 function demoStats(scores: number[], saveProf: number[], skills: Record<string, "proficient" | "expertise">): CharacterStats {
@@ -28,10 +29,32 @@ function demoStats(scores: number[], saveProf: number[], skills: Record<string, 
     proficiencyBonus: pb, initiative: abilities[1].mod, abilities, skills: skillStats };
 }
 
+/** Builds a level from names; "*" marks always prepared, "C" concentration and "R" ritual. */
+function demoLevel(level: number, slots: [total: number, used: number] | null, names: string[]): SpellLevel {
+  const spells: PartySpell[] = names.map((entry) => {
+    const [name, flags = ""] = entry.split("|");
+    return {
+      name,
+      concentration: flags.includes("C"),
+      ritual: flags.includes("R"),
+      alwaysPrepared: flags.includes("*"),
+    };
+  });
+  return { level, slots: slots && { total: slots[0], used: slots[1] }, pactSlots: null, spells };
+}
+
+const DEMO_SPELLS: SpellLevel[] = [
+  demoLevel(0, null, ["Guidance|C", "Light", "Sacred Flame", "Spare the Dying"]),
+  demoLevel(1, [4, 1], ["Bane|C*", "Bless|C", "Cure Wounds", "Detect Magic|CR", "False Life|*", "Healing Word"]),
+  demoLevel(2, [3, 0], ["Aid", "Gentle Repose|R*", "Ray of Enfeeblement|C*", "Spiritual Weapon"]),
+  demoLevel(3, [3, 2], ["Dispel Magic", "Revivify|*", "Spirit Guardians|C", "Vampiric Touch|C*"]),
+];
+
 /** Made-up party for trying the display without a D&D Beyond login. */
 const DEMO: PartyMember[] = [
   { id: 1001, name: "Brannoc Ironvow", player: "demo", race: "Hill Dwarf", classes: "Cleric 6", level: 6, portraitUrl: null, hpState: "healthy", conditions: [], inspiration: false,
-    stats: demoStats([14, 10, 16, 10, 17, 12], [5, 6], { Insight: "proficient", Medicine: "proficient", Religion: "proficient", History: "proficient" }) },
+    stats: demoStats([14, 10, 16, 10, 17, 12], [5, 6], { Insight: "proficient", Medicine: "proficient", Religion: "proficient", History: "proficient" }),
+    spells: DEMO_SPELLS },
   { id: 1002, name: "Sela Windmere", player: "demo", race: "Wood Elf", classes: "Ranger 6", level: 6, portraitUrl: null, hpState: "hurt", conditions: [], inspiration: true },
   { id: 1003, name: "Pip Underbough", player: "demo", race: "Lightfoot Halfling", classes: "Rogue 6", level: 6, portraitUrl: null, hpState: "bloodied", conditions: [{ id: 10, name: "Poisoned", level: null }], inspiration: false },
   { id: 1004, name: "Vex Ashgrove", player: "demo", race: "Tiefling", classes: "Warlock 6", level: 6, portraitUrl: null, hpState: "critical", conditions: [], inspiration: false },

@@ -1,7 +1,8 @@
 import { DdbClient } from "../api/client.js";
 import { ENDPOINTS } from "../api/endpoints.js";
 import type { DdbCampaign, DdbCampaignCharacter2 } from "../types/api.js";
-import type { DdbCharacter } from "../types/character.js";
+import type { DdbCharacter, DdbSpell } from "../types/character.js";
+import { subclassSpellRequests } from "./spells.js";
 import { summarizeCharacter, type PartyMember } from "./model.js";
 import { removeCondition, setInspiration } from "../tools/character.js";
 import { CONDITIONS } from "./effects.js";
@@ -16,7 +17,13 @@ export interface CampaignSummary {
 export interface PartySource {
   listCampaigns(): Promise<CampaignSummary[]>;
   /** Characters in `skip` come back from the roster only, without fetching their sheets. */
-  getParty(campaignId: number, refresh: boolean, skip?: ReadonlySet<number>): Promise<PartyMember[]>;
+  getParty(
+    campaignId: number,
+    refresh: boolean,
+    skip?: ReadonlySet<number>,
+    /** Character in the big panel, who also gets subclass spells looked up. */
+    featuredId?: number | null,
+  ): Promise<PartyMember[]>;
   /** Removes a condition or Inspiration from the character's D&D Beyond sheet. */
   removeFromSheet(characterId: number, effectId: string): Promise<void>;
 }
@@ -34,8 +41,13 @@ export function sheetTarget(effectId: string): { kind: "inspiration" } | { kind:
 
 const CAMPAIGN_TTL = 5 * 60 * 1000;
 const CHARACTER_TTL = 30 * 1000;
+const SUBCLASS_SPELL_TTL = 24 * 60 * 60 * 1000;
+const SUBCLASS_SPELL_RETRY = 10 * 60 * 1000;
 
 export class DdbPartySource implements PartySource {
+  /** When a failed subclass spell lookup may be tried again, by cache key. */
+  private readonly spellRetryAt = new Map<string, number>();
+
   constructor(private readonly client: DdbClient) {}
 
   async listCampaigns(): Promise<CampaignSummary[]> {
@@ -50,7 +62,12 @@ export class DdbPartySource implements PartySource {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  async getParty(campaignId: number, refresh: boolean, skip: ReadonlySet<number> = new Set()): Promise<PartyMember[]> {
+  async getParty(
+    campaignId: number,
+    refresh: boolean,
+    skip: ReadonlySet<number> = new Set(),
+    featuredId: number | null = null,
+  ): Promise<PartyMember[]> {
     const rosterKey = `campaign:${campaignId}:characters`;
     if (refresh) this.client.invalidateCache(rosterKey);
     const roster = await this.client.get<DdbCampaignCharacter2[]>(
@@ -69,7 +86,9 @@ export class DdbPartySource implements PartySource {
       if (refresh) this.client.invalidateCache(key);
       try {
         const char = await this.client.get<DdbCharacter>(ENDPOINTS.character.get(entry.id), key, CHARACTER_TTL);
-        const member = summarizeCharacter(char, entry.userName ?? null);
+        const extra = entry.id === featuredId ? await this.subclassSpells(char, campaignId) : { spells: [], missing: false };
+        const member = summarizeCharacter(char, entry.userName ?? null, extra.spells);
+        member.subclassSpellsMissing = extra.missing;
         member.portraitUrl ??= entry.avatarUrl || null;
         members.push(member);
       } catch (err) {
@@ -78,6 +97,32 @@ export class DdbPartySource implements PartySource {
       }
     }
     return members;
+  }
+
+  /** Always-prepared subclass spells, such as Cleric domain spells, which the sheet leaves out. */
+  private async subclassSpells(char: DdbCharacter, campaignId: number): Promise<{ spells: DdbSpell[]; missing: boolean }> {
+    const spells: DdbSpell[] = [];
+    let missing = false;
+    for (const { subclassId, maxLevel } of subclassSpellRequests(char)) {
+      const key = `always-prepared:${subclassId}:${campaignId}`;
+      if ((this.spellRetryAt.get(key) ?? 0) > Date.now()) {
+        missing = true;
+        continue;
+      }
+      try {
+        const list = await this.client.get<DdbSpell[]>(
+          ENDPOINTS.gameData.alwaysPreparedSpells(subclassId, 20, campaignId),
+          key,
+          SUBCLASS_SPELL_TTL,
+        );
+        spells.push(...(list ?? []).filter((s) => s.definition && s.definition.level <= maxLevel));
+      } catch {
+        // The rest of the sheet is still good, so show it and try again later.
+        this.spellRetryAt.set(key, Date.now() + SUBCLASS_SPELL_RETRY);
+        missing = true;
+      }
+    }
+    return { spells, missing };
   }
 
   async removeFromSheet(characterId: number, effectId: string): Promise<void> {

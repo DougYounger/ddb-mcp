@@ -559,6 +559,67 @@ body.demo .title::after {
 .skill-name { flex: 1; }
 .skill-ability { font-size: 11px; letter-spacing: 0.1em; color: var(--ink-soft); }
 
+/* Spells */
+
+.spell-level { padding: 8px 0; }
+.spell-level + .spell-level { border-top: 1px solid rgba(91, 69, 50, 0.3); }
+
+.spell-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+}
+
+.spell-level-name {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-variant: small-caps;
+  letter-spacing: 0.05em;
+}
+
+.slots { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-soft); }
+.pips { display: flex; gap: 5px; }
+
+.pip {
+  width: 13px;
+  height: 13px;
+  border: 2px solid #5b4532;
+  border-radius: 50%;
+  background: #2f6fa8;
+}
+
+.pip.used { background: transparent; opacity: 0.55; }
+
+.spell-names { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.spell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  font-size: 15px;
+  background: rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(91, 69, 50, 0.4);
+  border-radius: 6px;
+}
+
+.spell.always { border-color: #8a6a1f; background: rgba(201, 161, 74, 0.25); }
+
+.spell-tag {
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: bold;
+  color: var(--parchment);
+  background: var(--ink-soft);
+  border-radius: 3px;
+}
+
+.spells-none { margin: 4px 0; font-size: 14px; font-style: italic; color: var(--ink-soft); }
+
 /* ------------------------------------------------------------------ tooltip */
 
 .tooltip {

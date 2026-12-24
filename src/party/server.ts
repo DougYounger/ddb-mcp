@@ -117,7 +117,8 @@ export function createPartyServer(options: PartyServerOptions): Server {
     if (method === "GET" && m) {
       const campaignId = parseId(m[1]);
       const hidden = new Set(await store.getHidden(campaignId));
-      const members = await source.getParty(campaignId, url.searchParams.get("refresh") === "1", hidden);
+      const featured = await store.getFeatured(campaignId);
+      const members = await source.getParty(campaignId, url.searchParams.get("refresh") === "1", hidden, featured);
       await store.setLastCampaign(campaignId);
       const withEffects = await Promise.all(
         members.map(async (member) => ({
@@ -127,7 +128,6 @@ export function createPartyServer(options: PartyServerOptions): Server {
           customPortraits: await customPortraits(portraitDir, member.id),
         })),
       );
-      const featured = await store.getFeatured(campaignId);
       sendJson(res, 200, {
         members: withEffects,
         featuredId: withEffects.some((mm) => mm.id === featured) ? featured : null,

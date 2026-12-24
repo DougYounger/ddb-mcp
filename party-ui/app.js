@@ -274,6 +274,57 @@ function makeChips(entries) {
   return chips;
 }
 
+const LEVEL_NAMES = ["Cantrips", "1st Level", "2nd Level", "3rd Level", "4th Level", "5th Level", "6th Level", "7th Level", "8th Level", "9th Level"];
+
+/** Slot pips and a count. Filled pips are available, hollow ones are used. */
+function makeSlots({ total, used }, label) {
+  const left = total - used;
+  const slots = el("div", "slots");
+  slots.appendChild(el("span", "slot-label", label));
+  const pips = el("span", "pips");
+  pips.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < total; i++) pips.appendChild(el("span", i < left ? "pip" : "pip used"));
+  slots.appendChild(pips);
+  slots.appendChild(el("span", "slot-count", `${left} available, ${used} used`));
+  return slots;
+}
+
+function makeSpells(member) {
+  const list = el("div", "spells");
+  for (const { level, slots, pactSlots, spells } of member.spells) {
+    const group = el("div", "spell-level");
+    const head = el("div", "spell-level-head");
+    head.appendChild(el("h3", "spell-level-name", LEVEL_NAMES[level]));
+    if (slots) head.appendChild(makeSlots(slots, "Slots"));
+    if (pactSlots) head.appendChild(makeSlots(pactSlots, "Pact slots"));
+    group.appendChild(head);
+
+    const names = el("div", "spell-names");
+    for (const spell of spells) {
+      const item = el("span", `spell${spell.alwaysPrepared ? " always" : ""}`, spell.name);
+      const notes = [];
+      if (spell.alwaysPrepared) notes.push("Always prepared");
+      if (spell.concentration) {
+        item.appendChild(el("abbr", "spell-tag", "C"));
+        notes.push("Concentration");
+      }
+      if (spell.ritual) {
+        item.appendChild(el("abbr", "spell-tag", "R"));
+        notes.push("Ritual");
+      }
+      if (notes.length) item.title = notes.join(", ");
+      names.appendChild(item);
+    }
+    if (spells.length === 0) names.appendChild(el("span", "spells-none", "Nothing prepared"));
+    group.appendChild(names);
+    list.appendChild(group);
+  }
+  if (member.subclassSpellsMissing) {
+    list.appendChild(el("p", "spells-none", "Couldn't load subclass spells (such as domain spells) from D&D Beyond, so they may be missing here."));
+  }
+  return list;
+}
+
 function renderFeatured(member) {
   const panel = el("article", "featured card");
   panel.dataset.hp = member.hpState;
@@ -336,6 +387,10 @@ function renderFeatured(member) {
     skills.appendChild(row);
   }
   panel.appendChild(collapsible("skills", "Skills", skills));
+
+  if (member.spells?.length) {
+    panel.appendChild(collapsible("spells", "Spells", makeSpells(member)));
+  }
   return panel;
 }
 
@@ -392,6 +447,8 @@ async function setFeatured(characterId) {
     state.featuredId = characterId;
     hideTooltip();
     render();
+    // Subclass spells are only looked up for the featured character.
+    if (characterId !== null) loadParty(false);
   } catch (err) {
     showMessage(err.message);
   }
