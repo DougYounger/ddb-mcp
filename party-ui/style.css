@@ -437,9 +437,11 @@ body.demo .title::after {
 .featured .fx .icon { width: 30px; height: 30px; }
 .featured .effects { gap: 6px; }
 
-.details { margin-top: 14px; }
+/* Reusable collapsible section, built by collapsible() in app.js */
+.section { margin-top: 10px; }
+.section-body { padding: 10px 2px 0; }
 
-.details-summary {
+.section-title {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -456,15 +458,15 @@ body.demo .title::after {
   list-style: none;
 }
 
-.details-summary::-webkit-details-marker { display: none; }
-.details-summary::before { content: "▸"; color: var(--ink-soft); }
-.details[open] > .details-summary::before { content: "▾"; }
-.details-summary:hover { background: rgba(91, 69, 50, 0.22); }
+.section-title::-webkit-details-marker { display: none; }
+.section-title::before { content: "▸"; color: var(--ink-soft); }
+.section[open] > .section-title::before { content: "▾"; }
+.section-title:hover { background: rgba(91, 69, 50, 0.22); }
 
 .chips {
   display: flex;
   gap: 10px;
-  margin: 10px 0 12px;
+  margin: 14px 0 12px;
 }
 
 .chip {
@@ -540,9 +542,6 @@ body.demo .title::after {
   grid-template-rows: repeat(6, auto);
   grid-auto-flow: column;
   gap: 2px 18px;
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(91, 69, 50, 0.35);
 }
 
 .skill {

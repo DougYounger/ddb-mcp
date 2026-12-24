@@ -1,7 +1,6 @@
 import { ICONS } from "/icons.js";
 
 const AUTO_REFRESH_MS = 60_000;
-const DETAILS_OPEN_KEY = "party.detailsOpen";
 
 const els = {
   title: document.getElementById("campaign-title"),
@@ -237,6 +236,26 @@ function renderCard(member) {
   return card;
 }
 
+/**
+ * A section that folds behind a clickable title bar. `id` must be unique: each
+ * section's open or closed state is remembered under it across refreshes and
+ * reloads. Sections start closed unless `open` is true.
+ */
+function collapsible(id, title, content, { open = false } = {}) {
+  const key = `party.section.${id}`;
+  const saved = localStorage.getItem(key);
+  const section = el("details", "section");
+  section.open = saved === null ? open : saved === "open";
+  section.addEventListener("toggle", () => {
+    localStorage.setItem(key, section.open ? "open" : "closed");
+  });
+  section.appendChild(el("summary", "section-title", title));
+  const body = el("div", "section-body");
+  body.appendChild(content);
+  section.appendChild(body);
+  return section;
+}
+
 function signed(n) {
   return n >= 0 ? `+${n}` : `−${Math.abs(n)}`;
 }
@@ -262,14 +281,6 @@ function renderFeatured(member) {
   const stats = member.stats;
   if (!stats) return panel;
 
-  // Collapsed until clicked. The choice is kept across refreshes and reloads.
-  const details = el("details", "details");
-  details.open = localStorage.getItem(DETAILS_OPEN_KEY) === "1";
-  details.addEventListener("toggle", () => {
-    localStorage.setItem(DETAILS_OPEN_KEY, details.open ? "1" : "0");
-  });
-  details.appendChild(el("summary", "details-summary", "Skills & Senses"));
-
   const chips = el("div", "chips");
   for (const [label, value] of [
     ["Proficiency", signed(stats.proficiencyBonus)],
@@ -281,7 +292,7 @@ function renderFeatured(member) {
     chip.appendChild(el("span", "chip-label", label));
     chips.appendChild(chip);
   }
-  details.appendChild(chips);
+  panel.appendChild(chips);
 
   const abilities = el("div", "abilities");
   for (const a of stats.abilities) {
@@ -309,8 +320,7 @@ function renderFeatured(member) {
     row.appendChild(el("span", "skill-ability", s.ability));
     skills.appendChild(row);
   }
-  details.appendChild(skills);
-  panel.appendChild(details);
+  panel.appendChild(collapsible("skills", "Skills", skills));
   return panel;
 }
 
