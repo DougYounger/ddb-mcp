@@ -4,6 +4,7 @@ import { extname, join } from "node:path";
 import { CATALOG } from "./effects.js";
 import type { HpState } from "./model.js";
 import { NotOnSheetError, type PartySource } from "./source.js";
+import { InvalidUseError, parseUseTarget } from "./uses.js";
 import type { EffectChange, PartyStateStore } from "./state.js";
 
 export interface PartyServerOptions {
@@ -172,6 +173,26 @@ export function createPartyServer(options: PartyServerOptions): Server {
         const status = (err as { statusCode?: number })?.statusCode;
         if (status === 403 || status === 404) {
           sendJson(res, 403, { error: "D&D Beyond didn't let your account change that character's sheet. The player can remove it on their sheet." });
+          return;
+        }
+        throw err;
+      }
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    m = path.match(/^\/api\/campaigns\/([^/]+)\/members\/([^/]+)\/uses$/);
+    if (method === "POST" && m) {
+      parseId(m[1]);
+      const characterId = parseId(m[2]);
+      const { target, used } = (await readBody(req)) as { target?: unknown; used?: unknown };
+      try {
+        await source.setUses(characterId, parseUseTarget(target), used as number);
+      } catch (err) {
+        if (err instanceof InvalidUseError) throw new BadRequest(err.message);
+        const status = (err as { statusCode?: number })?.statusCode;
+        if (status === 403 || status === 404) {
+          sendJson(res, 403, { error: "D&D Beyond refused that change, so nothing was saved. Your account may not be allowed to edit this character." });
           return;
         }
         throw err;

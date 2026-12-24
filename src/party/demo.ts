@@ -1,5 +1,6 @@
 import type { CharacterStats, PartyMember } from "./model.js";
 import type { FeatureGroup, PartyFeature } from "./features.js";
+import { findUses, type UseTarget } from "./uses.js";
 import type { PartySpell, SpellDetails, SpellLevel } from "./spells.js";
 import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
 
@@ -70,8 +71,8 @@ const DEMO_SPELLS: SpellLevel[] = [
   demoLevel(3, [3, 2], ["Dispel Magic", "Revivify|*", "Spirit Guardians|C", "Vampiric Touch|C*"]),
 ];
 
-function demoFeature(name: string, origin: string, description: string, uses: PartyFeature["uses"] = null): PartyFeature {
-  return { name, origin, uses, description: `<p>${description}</p>` };
+function demoFeature(name: string, origin: string, description: string, uses: { total: number; used: number; resets: string } | null = null): PartyFeature {
+  return { name, origin, uses: uses && { id: name, entityTypeId: "demo", ...uses }, description: `<p>${description}</p>` };
 }
 
 const DEMO_FEATURES: FeatureGroup[] = [
@@ -105,14 +106,14 @@ const DEMO: PartyMember[] = [
 ];
 
 export class DemoPartySource implements PartySource {
-  private readonly party = DEMO.map((m) => ({ ...m, conditions: [...m.conditions] }));
+  private readonly party = structuredClone(DEMO);
 
   async listCampaigns(): Promise<CampaignSummary[]> {
     return [{ id: 1, name: "Demo Campaign", dmUsername: "demo" }];
   }
 
   async getParty(): Promise<PartyMember[]> {
-    return this.party.map((m) => ({ ...m, conditions: [...m.conditions] }));
+    return structuredClone(this.party);
   }
 
   async removeFromSheet(characterId: number, effectId: string): Promise<void> {
@@ -121,5 +122,10 @@ export class DemoPartySource implements PartySource {
     const target = sheetTarget(effectId);
     if (target.kind === "inspiration") member.inspiration = false;
     else member.conditions = member.conditions.filter((c) => c.id !== target.conditionId);
+  }
+
+  async setUses(characterId: number, target: UseTarget, used: number): Promise<void> {
+    const member = this.party.find((m) => m.id === characterId);
+    if (member) findUses(member, target, used).used = used;
   }
 }

@@ -3,6 +3,9 @@ import type { CharacterStats } from "./model.js";
 import type { SlotCount } from "./spells.js";
 
 export interface FeatureUses extends SlotCount {
+  /** The sheet entry that tracks these uses, needed to change them. */
+  id: string;
+  entityTypeId: string;
   /** When uses come back, such as "Long rest". Null when the sheet doesn't say. */
   resets: string | null;
 }
@@ -52,6 +55,8 @@ interface LimitedUse {
 }
 
 interface RawAction {
+  id: number | string;
+  entityTypeId: number | string;
   name?: string | null;
   componentId?: number | string | null;
   description?: string | null;
@@ -82,7 +87,8 @@ const BOOKKEEPING =
 
 const RESETS: Record<number, string> = { 1: "Short rest", 2: "Long rest" };
 
-function countUses(use: LimitedUse | null | undefined, definition: Definition | null, level: number, stats: CharacterStats): FeatureUses | null {
+function countUses(action: RawAction, definition: Definition | null, level: number, stats: CharacterStats): FeatureUses | null {
+  const use = action.limitedUse;
   if (!use || use.maxUses === -1) return null;
   let total = use.maxUses ?? 0;
   if (use.statModifierUsesId) {
@@ -99,7 +105,7 @@ function countUses(use: LimitedUse | null | undefined, definition: Definition | 
   }
   if (total <= 0) return null;
   const used = Math.min(Math.max(use.numberUsed ?? 0, 0), total);
-  return { total, used, resets: RESETS[use.resetType ?? 0] ?? null };
+  return { id: String(action.id), entityTypeId: String(action.entityTypeId), total, used, resets: RESETS[use.resetType ?? 0] ?? null };
 }
 
 /** Class features, racial traits, feats and the background feature, with uses left. */
@@ -121,7 +127,7 @@ export function characterFeatures(char: DdbCharacter, stats: CharacterStats): Fe
     own.forEach((a) => matched.add(a));
 
     const limited = own
-      .map((action) => ({ action, uses: countUses(action.limitedUse, def, level, stats) }))
+      .map((action) => ({ action, uses: countUses(action, def, level, stats) }))
       .filter((entry) => entry.uses !== null);
     const description = [
       def.description ?? "",
@@ -190,7 +196,7 @@ export function characterFeatures(char: DdbCharacter, stats: CharacterStats): Fe
     .map((a) => ({
       name: a.name!,
       origin: "Limited use",
-      uses: countUses(a.limitedUse, null, level, stats),
+      uses: countUses(a, null, level, stats),
       description: a.description || a.snippet || "",
     }))
     .filter((f) => f.uses !== null);

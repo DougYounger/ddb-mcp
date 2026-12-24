@@ -9,6 +9,9 @@ export const ENDPOINTS = {
     // New-style gameplay endpoints (characterId in body/query, not path)
     updateHp: () => `${DDB_CHARACTER_SERVICE}/character/v5/life/hp/damage-taken`,
     updateLimitedUse: () => `${DDB_CHARACTER_SERVICE}/character/v5/action/limited-use`,
+    /** Body: characterId plus used counts such as `level1: 2`. Levels left out keep their count. */
+    setSpellSlots: () => `${DDB_CHARACTER_SERVICE}/character/v5/spell/slots`,
+    setPactMagic: () => `${DDB_CHARACTER_SERVICE}/character/v5/spell/pact-magic`,
     setInspiration: () => `${DDB_CHARACTER_SERVICE}/character/v5/character/inspiration`,
     condition: () => `${DDB_CHARACTER_SERVICE}/character/v5/condition`,
     rest: {

@@ -29,6 +29,11 @@ const state = {
   infoKey: null,
   pickerFor: null,
   loading: false,
+  /** Use counters being saved to D&D Beyond: key -> number used. */
+  unsaved: new Map(),
+  /** Goes up with each use change, so a sheet fetched before it isn't shown. */
+  changes: 0,
+  reloadWhenSaved: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -453,15 +458,31 @@ const LEVEL_NAMES = ["Cantrips", "1st Level", "2nd Level", "3rd Level", "4th Lev
 /** More uses than this show as a count alone, such as a pool of 35 points. */
 const MAX_PIPS = 10;
 
-/** Pips and a count. Filled pips are available, hollow ones are used. */
-function makeSlots({ total, used }, label) {
+/**
+ * Pips and a count. Filled pips are available, hollow ones are used. Clicking a
+ * filled pip spends one and a hollow pip restores one, on the sheet too.
+ */
+function makeSlots(member, count, target, label, what) {
+  const { total, used } = count;
   const left = total - used;
   const slots = el("div", "slots");
   slots.appendChild(el("span", "slot-label", label));
   if (total <= MAX_PIPS) {
     const pips = el("span", "pips");
-    pips.setAttribute("aria-hidden", "true");
-    for (let i = 0; i < total; i++) pips.appendChild(el("span", i < left ? "pip" : "pip used"));
+    for (let i = 0; i < total; i++) {
+      const available = i < left;
+      const pip = el("button", available ? "pip" : "pip used");
+      pip.type = "button";
+      pip.title = available ? "Click to use one" : "Click to restore one";
+      pip.setAttribute("aria-label", `${what}: ${available ? "use" : "restore"} one`);
+      pip.dataset.pip = `${useKey(member, target)}:${i}`;
+      pip.addEventListener("click", () => {
+        setUses(member, count, target, available ? used + 1 : used - 1);
+        // The redraw replaced this pip, so give keyboard users their place back.
+        els.featured.querySelector(`[data-pip="${CSS.escape(pip.dataset.pip)}"]`)?.focus({ preventScroll: true });
+      });
+      pips.appendChild(pip);
+    }
     slots.appendChild(pips);
   }
   slots.appendChild(el("span", "slot-count", `${left} available, ${used} used`));
@@ -474,8 +495,8 @@ function makeSpells(member) {
     const group = el("div", "spell-level");
     const head = el("div", "spell-level-head");
     head.appendChild(el("h3", "spell-level-name", LEVEL_NAMES[level]));
-    if (slots) head.appendChild(makeSlots(slots, "Slots"));
-    if (pactSlots) head.appendChild(makeSlots(pactSlots, "Pact slots"));
+    if (slots) head.appendChild(makeSlots(member, slots, { kind: "slot", level }, "Slots", `${LEVEL_NAMES[level]} slots`));
+    if (pactSlots) head.appendChild(makeSlots(member, pactSlots, { kind: "pact", level }, "Pact slots", `${LEVEL_NAMES[level]} pact slots`));
     group.appendChild(head);
 
     const names = el("div", "spell-names");
@@ -529,7 +550,8 @@ function makeFeatures(member) {
     for (const feature of features.filter((f) => f.uses)) {
       const row = el("div", "feature-row");
       row.appendChild(button(feature, "spell"));
-      row.appendChild(makeSlots(feature.uses, feature.uses.resets ?? ""));
+      const { id, entityTypeId, resets } = feature.uses;
+      row.appendChild(makeSlots(member, feature.uses, { kind: "feature", id, entityTypeId }, resets ?? "", feature.name));
       group.appendChild(row);
     }
     const rest = features.filter((f) => !f.uses);
@@ -729,6 +751,48 @@ async function removeFromSheet(member, def) {
   }
 }
 
+function useKey(member, target) {
+  return [member.id, target.kind, target.level ?? `${target.id}-${target.entityTypeId}`].join(":");
+}
+
+/**
+ * Shows the new count at once, then saves it to D&D Beyond. Quick clicks on one
+ * counter are saved one at a time, skipping counts that were already replaced.
+ */
+async function setUses(member, count, target, used) {
+  const key = useKey(member, target);
+  const campaignId = state.campaignId;
+  const saving = state.unsaved.has(key);
+  let saved = count.used;
+  count.used = used;
+  state.unsaved.set(key, used);
+  state.changes++;
+  render();
+  if (saving) return;
+
+  let problem = "";
+  try {
+    while (saved !== state.unsaved.get(key)) {
+      const next = state.unsaved.get(key);
+      await api(`/api/campaigns/${campaignId}/members/${member.id}/uses`, {
+        method: "POST",
+        body: JSON.stringify({ target, used: next }),
+      });
+      saved = next;
+    }
+  } catch (err) {
+    problem = err.message;
+    count.used = saved;
+    render();
+  }
+  state.unsaved.delete(key);
+  if (state.reloadWhenSaved && state.unsaved.size === 0) {
+    state.reloadWhenSaved = false;
+    await loadParty(true);
+  }
+  showMessage(problem);
+}
+
 let clearArmed = null;
 els.clearAll.addEventListener("click", async () => {
   if (!state.campaignId) return;
@@ -852,8 +916,14 @@ async function loadParty(refresh) {
   if (!state.campaignId || state.loading) return;
   state.loading = true;
   els.refresh.classList.add("spinning");
+  const changes = state.changes;
   try {
     const data = await api(`/api/campaigns/${state.campaignId}/party${refresh ? "?refresh=1" : ""}`);
+    // A use changed meanwhile, so this copy of the sheet may be out of date.
+    if (state.members.length > 0) {
+      if (state.unsaved.size > 0) state.reloadWhenSaved = true;
+      if (state.unsaved.size > 0 || changes !== state.changes) return;
+    }
     state.members = data.members;
     state.featuredId = data.featuredId;
     showMessage("");

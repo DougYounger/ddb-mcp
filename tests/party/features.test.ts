@@ -6,7 +6,7 @@ import type { DdbCharacter } from "../../src/types/character.js";
 const def = (id: number, name: string, requiredLevel = 1, extra: Record<string, unknown> = {}) => ({
   definition: { id, name, requiredLevel, description: `<p>${name}.</p>`, ...extra },
 });
-const action = (componentId: number, name: string, limitedUse: Record<string, unknown> | null) => ({ componentId: String(componentId), name, limitedUse });
+const action = (componentId: number, name: string, limitedUse: Record<string, unknown> | null) => ({ id: componentId + 1000, entityTypeId: 222, componentId: String(componentId), name, limitedUse });
 
 const channel = def(2, "Channel Divinity", 2);
 const eyes = def(20, "Eyes of the Grave");
@@ -51,9 +51,9 @@ describe("characterFeatures", () => {
   });
 
   it("counts uses from fixed numbers and ability modifiers", () => {
-    expect(find("Channel Divinity")!.uses).toEqual({ total: 1, used: 1, resets: "Short rest" });
-    expect(find("Eyes of the Grave")!.uses).toEqual({ total: 3, used: 1, resets: "Long rest" });
-    expect(find("Lucky")!.uses).toEqual({ total: 3, used: 3, resets: "Long rest" });
+    expect(find("Channel Divinity")!.uses).toEqual({ id: "1002", entityTypeId: "222", total: 1, used: 1, resets: "Short rest" });
+    expect(find("Eyes of the Grave")!.uses).toEqual({ id: "1020", entityTypeId: "222", total: 3, used: 1, resets: "Long rest" });
+    expect(find("Lucky")!.uses).toEqual({ id: "1040", entityTypeId: "222", total: 3, used: 3, resets: "Long rest" });
     expect(find("Darkvision")!.uses).toBeNull();
   });
 

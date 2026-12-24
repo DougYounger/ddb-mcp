@@ -6,6 +6,7 @@ import { subclassSpellRequests } from "./spells.js";
 import { summarizeCharacter, type PartyMember } from "./model.js";
 import { removeCondition, setInspiration } from "../tools/character.js";
 import { CONDITIONS } from "./effects.js";
+import { findUses, type UseTarget } from "./uses.js";
 
 export interface CampaignSummary {
   id: number;
@@ -26,6 +27,8 @@ export interface PartySource {
   ): Promise<PartyMember[]>;
   /** Removes a condition or Inspiration from the character's D&D Beyond sheet. */
   removeFromSheet(characterId: number, effectId: string): Promise<void>;
+  /** Sets how many spell slots or feature uses are spent on the D&D Beyond sheet. */
+  setUses(characterId: number, target: UseTarget, used: number): Promise<void>;
 }
 
 /** Thrown when an effect id isn't something a sheet can hold. */
@@ -127,6 +130,19 @@ export class DdbPartySource implements PartySource {
 
   async removeFromSheet(characterId: number, effectId: string): Promise<void> {
     await removeFromDdbSheet(this.client, characterId, effectId);
+  }
+
+  async setUses(characterId: number, target: UseTarget, used: number): Promise<void> {
+    const key = `character:${characterId}`;
+    const char = await this.client.get<DdbCharacter>(ENDPOINTS.character.get(characterId), key, CHARACTER_TTL);
+    findUses(summarizeCharacter(char, null), target, used);
+    if (target.kind === "feature") {
+      const { id, entityTypeId } = target;
+      await this.client.put(ENDPOINTS.character.updateLimitedUse(), { characterId, id, entityTypeId, uses: used }, [key]);
+    } else {
+      const url = target.kind === "slot" ? ENDPOINTS.character.setSpellSlots() : ENDPOINTS.character.setPactMagic();
+      await this.client.put(url, { characterId, [`level${target.level}`]: used }, [key]);
+    }
   }
 }
 

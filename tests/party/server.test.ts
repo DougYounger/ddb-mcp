@@ -77,6 +77,7 @@ describe("party display server", () => {
       },
       getParty: async () => [],
       removeFromSheet: async () => {},
+      setUses: async () => {},
     };
     const s = await start(failing);
     const res = await fetch(`${s.base}/api/campaigns`);
@@ -155,6 +156,46 @@ describe("featured character", () => {
     expect(party.featuredId).toBeNull();
 
     expect((await feature("Zurn")).status).toBe(400);
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+});
+
+describe("spending spell slots and uses", () => {
+  it("saves the new count and refuses ones that don't fit", async () => {
+    const { server, base } = await start(new DemoPartySource());
+    const post = async (body: unknown) =>
+      (await fetch(`${base}/api/campaigns/1/members/1001/uses`, { method: "POST", body: JSON.stringify(body) })).status;
+    const feature = { kind: "feature", id: "Channel Divinity", entityTypeId: "demo" };
+
+    expect(await post({ target: { kind: "slot", level: 1 }, used: 3 })).toBe(200);
+    expect(await post({ target: feature, used: 0 })).toBe(200);
+    const { members } = await (await fetch(`${base}/api/campaigns/1/party`)).json();
+    expect(members[0].spells[1].slots).toEqual({ total: 4, used: 3 });
+    expect(members[0].features[0].features[1].uses.used).toBe(0);
+
+    for (const body of [
+      { target: { kind: "slot", level: 1 }, used: 5 },
+      { target: { kind: "slot", level: 1 }, used: -1 },
+      { target: { kind: "slot", level: 1 } },
+      { target: { kind: "slot", level: 9 }, used: 0 },
+      { target: { ...feature, id: "Nope" }, used: 0 },
+      { used: 1 },
+    ]) expect(await post(body)).toBe(400);
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+
+  it("explains when D&D Beyond refuses", async () => {
+    const source = new DemoPartySource();
+    source.setUses = async () => {
+      throw Object.assign(new Error("D&D Beyond API error: 403"), { statusCode: 403 });
+    };
+    const { server, base } = await start(source);
+    const res = await fetch(`${base}/api/campaigns/1/members/1001/uses`, {
+      method: "POST",
+      body: JSON.stringify({ target: { kind: "slot", level: 1 }, used: 1 }),
+    });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/nothing was saved/);
     await new Promise<void>((r) => server.close(() => r()));
   });
 });
