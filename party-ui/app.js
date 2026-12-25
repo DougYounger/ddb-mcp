@@ -1033,10 +1033,12 @@ function tooltipContent(target) {
     const build = infoEntries.get(target.dataset.tipKey ?? target.dataset.info);
     if (!build) return null;
     const { title, subtitle, facts = [], text, badges } = build();
-    const head = el("strong", "tip-head", title);
-    if (badges) head.appendChild(badges);
+    const head = el("div", "tip-head");
+    const titles = el("div", "tip-titles");
+    titles.append(el("strong", "", title), el("span", "tip-subtitle", subtitle));
+    head.append(titles, ...(badges ? [badges] : []));
     const body = [...makeFacts(facts), ...(text ? [el("span", "", text)] : [])];
-    return [head, el("span", "tip-subtitle", subtitle), ...body, el("em", "", target.dataset.tipInfo)];
+    return [head, ...body, el("em", "", target.dataset.tipInfo)];
   }
   const def = state.byId.get(target.dataset.tip);
   if (!def) return null;
