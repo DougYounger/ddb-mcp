@@ -182,12 +182,16 @@ export function createPartyServer(options: PartyServerOptions): Server {
       return;
     }
 
-    m = path.match(/^\/api\/campaigns\/([^/]+)\/members\/([^/]+)\/uses$/);
+    m = path.match(/^\/api\/campaigns\/([^/]+)\/members\/([^/]+)\/(uses|spend)$/);
     if (method === "POST" && m) {
       parseId(m[1]);
       const characterId = parseId(m[2]);
       const { target, used } = (await readBody(req)) as { target?: unknown; used?: unknown };
       try {
+        if (m[3] === "spend") {
+          sendJson(res, 200, await source.spend(characterId, parseUseTarget(target)));
+          return;
+        }
         await source.setUses(characterId, parseUseTarget(target), used as number);
       } catch (err) {
         if (err instanceof InvalidUseError) throw new BadRequest(err.message);

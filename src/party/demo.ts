@@ -1,7 +1,9 @@
 import type { CharacterStats, PartyMember } from "./model.js";
 import type { RollNote } from "./rolls.js";
 import type { FeatureGroup, PartyFeature } from "./features.js";
-import { findUses, type UseTarget } from "./uses.js";
+import { spellCast, type CastDefinition, type Caster } from "./casting.js";
+import { findUses, spendOne, type UseTarget } from "./uses.js";
+import type { SlotCount } from "../utils/spell-slots.js";
 import type { PartySpell, SpellDetails, SpellLevel } from "./spells.js";
 import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
 
@@ -53,24 +55,70 @@ const DEMO_FALLBACK: SpellDetails = {
   description: "<p>Your real spells show their full D&amp;D Beyond description here.</p>",
 };
 
+const DEMO_CASTER: Caster = {
+  level: 6,
+  proficiencyBonus: 3,
+  abilityMod: () => 3,
+  spellcasting: [{ className: "Cleric", ability: "WIS", mod: 3, attack: 6, saveDc: 14 }],
+  cantripDamage: () => 0,
+  healingBonus: () => 0,
+  maxHealingAtZero: true,
+};
+
+const d = (diceCount: number, diceValue: number) => ({ diceCount, diceValue });
+
+/** A roll shaped like D&D Beyond's: `add` more dice for every `every` slot levels. */
+function demoRoll(type: string, die: ReturnType<typeof d>, add: ReturnType<typeof d>, extra: { every?: number; when?: string; plusMod?: boolean } = {}) {
+  const healing = type === "Healing";
+  return {
+    type: healing ? "bonus" : "damage",
+    subType: healing ? "hit-points" : type.toLowerCase(),
+    friendlySubtypeName: type,
+    restriction: extra.when ?? "",
+    die,
+    usePrimaryStat: extra.plusMod ?? false,
+    atHigherLevels: { higherLevelDefinitions: [{ level: extra.every ?? 1, dice: add }] },
+  };
+}
+
+const DEMO_ROLLS: Record<string, Partial<CastDefinition>> = {
+  "Cure Wounds": { modifiers: [demoRoll("Healing", d(1, 8), d(1, 8), { plusMod: true })] },
+  "Guiding Bolt": { requiresAttackRoll: true, modifiers: [demoRoll("Radiant", d(4, 6), d(1, 6))] },
+  "Healing Word": { modifiers: [demoRoll("Healing", d(1, 4), d(1, 4), { plusMod: true })] },
+  "Sacred Flame": { requiresSavingThrow: true, scaleType: "characterlevel", modifiers: [demoRoll("Radiant", d(1, 8), d(2, 8), { every: 5 })] },
+  "Spirit Guardians": { requiresSavingThrow: true, modifiers: [
+    demoRoll("Radiant", d(3, 8), d(1, 8), { when: "Good or Neutral Alignment" }),
+    demoRoll("Necrotic", d(3, 8), d(1, 8), { when: "Evil Alignment" }),
+  ] },
+  "Spiritual Weapon": { requiresAttackRoll: true, modifiers: [demoRoll("Force", d(1, 8), d(1, 8), { every: 2, plusMod: true })] },
+  "Toll the Dead": { requiresSavingThrow: true, scaleType: "characterlevel", modifiers: [
+    demoRoll("Necrotic", d(1, 8), d(2, 8), { every: 5, when: "The die type becomes a d12 if the target is missing any of its hit points." }),
+  ] },
+};
+
+const DEMO_SAVES: Record<string, string> = { "Sacred Flame": "DEX", "Spirit Guardians": "WIS", "Toll the Dead": "WIS" };
+
 /** Builds a level from names; "*" marks always prepared, "C" concentration and "R" ritual. */
 function demoLevel(level: number, slots: [total: number, used: number] | null, names: string[]): SpellLevel {
   const spells: PartySpell[] = names.map((entry) => {
     const [name, flags = ""] = entry.split("|");
+    const rolls = DEMO_ROLLS[name];
+    const def = { name, level, description: "", ...rolls } as CastDefinition;
     return {
       name,
       concentration: flags.includes("C"),
       ritual: flags.includes("R"),
       alwaysPrepared: flags.includes("*"),
-      details: DEMO_DETAILS[name] ?? DEMO_FALLBACK,
+      details: DEMO_DETAILS[name] ?? { ...DEMO_FALLBACK, save: DEMO_SAVES[name] ?? null, attackRoll: Boolean(rolls?.requiresAttackRoll) },
+      cast: { ...spellCast(def, { className: "Cleric" }, [1, 2, 3].filter((l) => l >= level), DEMO_CASTER), usesSlot: level > 0, baseLevel: level, uses: null },
     };
   });
   return { level, slots: slots && { total: slots[0], used: slots[1] }, pactSlots: null, spells };
 }
 
 const DEMO_SPELLS: SpellLevel[] = [
-  demoLevel(0, null, ["Guidance|C", "Light", "Sacred Flame", "Spare the Dying"]),
-  demoLevel(1, [4, 1], ["Bane|C*", "Bless|C", "Cure Wounds", "Detect Magic|CR", "False Life|*", "Healing Word"]),
+  demoLevel(0, null, ["Guidance|C", "Light", "Sacred Flame", "Spare the Dying", "Toll the Dead"]),
+  demoLevel(1, [4, 1], ["Bane|C*", "Bless|C", "Cure Wounds", "Detect Magic|CR", "False Life|*", "Guiding Bolt", "Healing Word"]),
   demoLevel(2, [3, 0], ["Aid", "Gentle Repose|R*", "Ray of Enfeeblement|C*", "Spiritual Weapon"]),
   demoLevel(3, [3, 2], ["Dispel Magic", "Revivify|*", "Spirit Guardians|C", "Vampiric Touch|C*"]),
 ];
@@ -131,5 +179,13 @@ export class DemoPartySource implements PartySource {
   async setUses(characterId: number, target: UseTarget, used: number): Promise<void> {
     const member = this.party.find((m) => m.id === characterId);
     if (member) findUses(member, target, used).used = used;
+  }
+
+  async spend(characterId: number, target: UseTarget): Promise<SlotCount> {
+    const member = this.party.find((m) => m.id === characterId);
+    if (!member) throw new Error("Unknown character");
+    const count = spendOne(member, target);
+    findUses(member, target, count.used).used = count.used;
+    return count;
   }
 }

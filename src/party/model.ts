@@ -1,6 +1,7 @@
 import type { DdbCharacter, DdbModifier, DdbSpell } from "../types/character.js";
 import { characterFeatures, type FeatureGroup } from "./features.js";
 import { armorStealthNotes, rollNotes, type RollNote } from "./rolls.js";
+import { casterFor } from "./casting.js";
 import { characterSpells, type SpellLevel } from "./spells.js";
 import {
   calculateAc,
@@ -175,7 +176,7 @@ export function summarizeCharacter(
     })),
     inspiration: Boolean(extras.inspiration),
     stats,
-    spells: characterSpells(char, subclassSpells),
+    spells: characterSpells(char, subclassSpells, casterFor(char, activeModifiers(char), stats, computeLevel(char))),
     features: characterFeatures(char, stats),
   };
 }

@@ -847,7 +847,7 @@ body { --dice-height: min(460px, 60vh); }
 }
 
 .dice-log:empty::before {
-  content: "Pick dice below, or click a skill, ability or save.";
+  content: "Pick dice below, click a skill, ability or save, or right-click a spell to cast it.";
   display: block;
   padding: 24px 12px;
   font-style: italic;
@@ -864,6 +864,11 @@ body { --dice-height: min(460px, 60vh); }
   opacity: 0.75;
 }
 
+.cast-entry { padding: 6px 4px; opacity: 0.75; }
+.cast-entry:first-child { opacity: 1; }
+.cast-entry .roll { padding: 4px 0 4px 10px; opacity: 1; }
+.cast-entry:first-child .roll-total { font-size: 30px; line-height: 1; }
+.cast-entry + .roll, .roll + .cast-entry, .cast-entry + .cast-entry { border-top: 1px solid var(--dice-line); }
 .roll + .roll { border-top: 1px solid var(--dice-line); }
 .roll:first-child { opacity: 1; }
 .roll-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
@@ -1009,6 +1014,31 @@ body { --dice-height: min(460px, 60vh); }
 .roll-menu-item.advantage .roll-mark { color: #1f7a3c; }
 .roll-menu-item.disadvantage .roll-mark { color: var(--blood); }
 .roll-menu-item small { margin-left: auto; font-style: italic; color: var(--ink-soft); }
+
+.roll-menu[role="dialog"] { width: 300px; max-height: calc(100vh - 16px); overflow-y: auto; }
+.cast-form { padding: 6px 8px 4px; font-size: 15px; }
+.cast-form p { margin: 6px 0; }
+.cast-choice { margin: 6px 0 0; padding: 0; border: none; }
+.cast-choice legend { padding: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+.cast-option { display: flex; align-items: baseline; gap: 8px; padding: 3px 4px; border-radius: 5px; cursor: pointer; }
+.cast-option:hover { background: rgba(91, 69, 50, 0.14); }
+.cast-option:has(:disabled) { opacity: 0.45; cursor: default; }
+.cast-option input { flex: none; margin: 0; accent-color: var(--blood); }
+.cast-option small { flex: none; max-width: 60%; margin-left: auto; text-align: right; color: var(--ink-soft); }
+.cast-problem { color: var(--blood); }
+.cast-problem:empty { display: none; }
+.cast-buttons { display: flex; gap: 8px; margin-top: 10px; }
+.cast-buttons button {
+  padding: 7px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 1px solid rgba(91, 69, 50, 0.5);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.cast-buttons .cast-go { flex: 1; font-weight: bold; color: var(--parchment); background: var(--blood); border-color: var(--blood-dark); }
+.cast-buttons button:disabled { opacity: 0.45; cursor: default; }
 
 /* ------------------------------------------------------------------ footer */
 

@@ -184,6 +184,17 @@ describe("spending spell slots and uses", () => {
     await new Promise<void>((r) => server.close(() => r()));
   });
 
+  it("spends one slot at a time until none are left", async () => {
+    const { server, base } = await start(new DemoPartySource());
+    const spend = async (level: number) => {
+      const res = await fetch(`${base}/api/campaigns/1/members/1001/spend`, { method: "POST", body: JSON.stringify({ target: { kind: "slot", level } }) });
+      return { status: res.status, body: await res.json() };
+    };
+    expect(await spend(3)).toEqual({ status: 200, body: { total: 3, used: 3 } });
+    expect(await spend(3)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/None left/) } });
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+
   it("explains when D&D Beyond refuses", async () => {
     const source = new DemoPartySource();
     source.setUses = async () => {

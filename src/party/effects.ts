@@ -6,7 +6,7 @@ export type EffectKind = "lamp" | "spell" | "state" | "condition";
 
 export interface EffectRoll {
   mode: "advantage" | "disadvantage";
-  on: "check" | "save";
+  on: "check" | "save" | "attack";
   /** Only for this ability, such as "STR". Any ability when left out. */
   ability?: string;
   /** Only in some situations, so it is shown but never applied. */
@@ -84,25 +84,28 @@ export const EFFECTS: EffectDef[] = [
 
 /** Conditions, matching the ids D&D Beyond and this server already use. */
 const CONDITION_DEFS: Array<Omit<EffectDef, "kind" | "tone">> = [
-  { id: "blinded", ddbConditionId: 1, name: "Blinded", icon: "blindfold", blurb: "Can't see. Their attacks have disadvantage; attacks against them have advantage." },
+  { id: "blinded", ddbConditionId: 1, name: "Blinded", icon: "blindfold", blurb: "Can't see. Their attacks have disadvantage; attacks against them have advantage.",
+    rolls: [{ mode: "disadvantage", on: "attack" }] },
   { id: "charmed", ddbConditionId: 2, name: "Charmed", icon: "charm", blurb: "Can't attack the charmer, who has advantage on social checks with them." },
   { id: "deafened", ddbConditionId: 3, name: "Deafened", icon: "human-ear", blurb: "Can't hear." },
   { id: "frightened", ddbConditionId: 4, name: "Frightened", icon: "terror", blurb: "Disadvantage on checks and attacks while the source of fear is in sight; can't move closer to it.",
-    rolls: [{ mode: "disadvantage", on: "check", when: "While the source of fear is in sight" }] },
+    rolls: [{ mode: "disadvantage", on: "check", when: "While the source of fear is in sight" }, { mode: "disadvantage", on: "attack", when: "While the source of fear is in sight" }] },
   { id: "grappled", ddbConditionId: 5, name: "Grappled", icon: "grab", blurb: "Speed is 0." },
   { id: "incapacitated", ddbConditionId: 6, name: "Incapacitated", icon: "knockout", blurb: "Can't take actions or reactions." },
-  { id: "invisible", ddbConditionId: 7, name: "Invisible", icon: "invisible", blurb: "Can't be seen. Their attacks have advantage; attacks against them have disadvantage." },
+  { id: "invisible", ddbConditionId: 7, name: "Invisible", icon: "invisible", blurb: "Can't be seen. Their attacks have advantage; attacks against them have disadvantage.",
+    rolls: [{ mode: "advantage", on: "attack" }] },
   { id: "paralyzed", ddbConditionId: 8, name: "Paralyzed", icon: "frozen-body", blurb: "Incapacitated and can't move. Attacks against them have advantage; hits from close by are critical." },
   { id: "petrified", ddbConditionId: 9, name: "Petrified", icon: "stone-bust", blurb: "Turned to stone." },
   { id: "poisoned", ddbConditionId: 10, name: "Poisoned", icon: "poison-bottle", blurb: "Disadvantage on attack rolls and ability checks.",
-    rolls: [{ mode: "disadvantage", on: "check" }] },
-  { id: "prone", ddbConditionId: 11, name: "Prone", icon: "falling", blurb: "On the ground. Nearby attackers have advantage, distant ones disadvantage." },
+    rolls: [{ mode: "disadvantage", on: "check" }, { mode: "disadvantage", on: "attack" }] },
+  { id: "prone", ddbConditionId: 11, name: "Prone", icon: "falling", blurb: "On the ground. Their attacks have disadvantage. Nearby attackers have advantage, distant ones disadvantage.",
+    rolls: [{ mode: "disadvantage", on: "attack" }] },
   { id: "restrained", ddbConditionId: 12, name: "Restrained", icon: "manacles", blurb: "Speed 0. Attacks against them have advantage; their attacks have disadvantage.",
-    rolls: [{ mode: "disadvantage", on: "save", ability: "DEX" }] },
+    rolls: [{ mode: "disadvantage", on: "save", ability: "DEX" }, { mode: "disadvantage", on: "attack" }] },
   { id: "stunned", ddbConditionId: 13, name: "Stunned", icon: "knocked-out-stars", blurb: "Incapacitated. Attacks against them have advantage." },
   { id: "unconscious", ddbConditionId: 14, name: "Unconscious", icon: "sleepy", blurb: "Out cold. Attacks against them have advantage; hits from close by are critical." },
   { id: "exhaustion", ddbConditionId: 15, name: "Exhaustion", icon: "tired-eye", blurb: "Worn down. Penalties grow with each level.",
-    rolls: [{ mode: "disadvantage", on: "check" }, { mode: "disadvantage", on: "save", minLevel: 3 }] },
+    rolls: [{ mode: "disadvantage", on: "check" }, { mode: "disadvantage", on: "save", minLevel: 3 }, { mode: "disadvantage", on: "attack", minLevel: 3 }] },
 ];
 export const CONDITIONS: EffectDef[] = CONDITION_DEFS.map((c) => ({ ...c, kind: "condition", tone: "bad" }));
 

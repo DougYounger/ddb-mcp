@@ -47,8 +47,27 @@ export function rollPool(pool, { modifier = 0, mode = "normal", roll = rollDie }
 }
 
 /**
+ * Rolls one option of a spell: a result for each of its parts, such as one per
+ * damage type. A critical hit doubles the dice but not the bonus. An option
+ * marked `maximize` takes the highest number on every die instead of rolling.
+ */
+export function rollOption({ parts, maximize = false }, { critical = false, roll = rollDie } = {}) {
+  return parts.map(({ count, sides, bonus, type }) => ({
+    type,
+    ...rollPool({ [sides]: count * (critical ? 2 : 1) }, { modifier: bonus, roll: maximize ? (max) => max : roll }),
+  }));
+}
+
+/** Text for an option's dice, such as "2d8 cold + 1d6 fire", or its fixed total when maximized. */
+export function optionText({ parts, maximize = false }) {
+  return parts
+    .map(({ count, sides, bonus, type }) => [maximize ? String(count * sides + bonus) : count > 0 ? formula({ [sides]: count }, bonus) : String(bonus), type.toLowerCase()].filter(Boolean).join(" "))
+    .join(" + ");
+}
+
+/**
  * Advantage and disadvantage from conditions and spell effects on a character.
- * `active` lists { def, level } with the catalog entry; `on` is "check" or "save".
+ * `active` lists { def, level } with the catalog entry; `on` is "check", "save" or "attack".
  */
 export function effectNotes(active, on, ability) {
   return active.flatMap(({ def, level }) =>

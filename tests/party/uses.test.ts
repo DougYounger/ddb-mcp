@@ -16,10 +16,10 @@ const char = {
   stats: [], bonusStats: [], overrideStats: [], baseHitPoints: 8,
 };
 
-function setup() {
+function setup(overrides = {}) {
   const put = vi.fn().mockResolvedValue({});
-  const client = { get: vi.fn().mockResolvedValue(char), put } as unknown as DdbClient;
-  return { put, source: new DdbPartySource(client) };
+  const client = { get: vi.fn().mockResolvedValue({ ...char, ...overrides }), put, invalidateCache: vi.fn() } as unknown as DdbClient;
+  return { put, client, source: new DdbPartySource(client) };
 }
 
 describe("DdbPartySource.setUses", () => {
@@ -44,5 +44,27 @@ describe("DdbPartySource.setUses", () => {
     await expect(source.setUses(7, { kind: "slot", level: 1 }, 3)).rejects.toThrow(InvalidUseError);
     await expect(source.setUses(7, { kind: "feature", id: "56", entityTypeId: "222" }, 1)).rejects.toThrow(InvalidUseError);
     expect(put).not.toHaveBeenCalled();
+  });
+});
+
+describe("DdbPartySource.spend", () => {
+  it("counts from a fresh sheet and spends one", async () => {
+    const { put, source, client } = setup();
+    expect(await source.spend(7, { kind: "slot", level: 1 })).toEqual({ total: 2, used: 2 });
+    expect(client.invalidateCache).toHaveBeenCalledWith("character:7");
+    expect(put.mock.calls).toEqual([[`${V5}/spell/slots`, { characterId: 7, level1: 2 }, ["character:7"]]]);
+  });
+
+  it("saves nothing when none are left", async () => {
+    const { put, source } = setup({ spellSlots: [{ level: 1, used: 2 }] });
+    await expect(source.spend(7, { kind: "slot", level: 1 })).rejects.toThrow(/None left/);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("spends a spell's free use through the limited-use address", async () => {
+    const bane = { id: 77, entityTypeId: 420, usesSpellSlot: false, limitedUse: { maxUses: 1, numberUsed: 0 }, definition: { name: "Bane", level: 1 } };
+    const { put, source } = setup({ spells: { race: [bane] } });
+    await source.spend(7, { kind: "feature", id: "77", entityTypeId: "420" });
+    expect(put).toHaveBeenCalledWith(`${V5}/action/limited-use`, { characterId: 7, id: "77", entityTypeId: "420", uses: 1 }, ["character:7"]);
   });
 });

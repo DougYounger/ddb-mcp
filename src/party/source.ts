@@ -6,7 +6,8 @@ import { subclassSpellRequests } from "./spells.js";
 import { summarizeCharacter, type PartyMember } from "./model.js";
 import { removeCondition, setInspiration } from "../tools/character.js";
 import { CONDITIONS } from "./effects.js";
-import { findUses, type UseTarget } from "./uses.js";
+import { findUses, spendOne, type UseTarget } from "./uses.js";
+import type { SlotCount } from "../utils/spell-slots.js";
 
 export interface CampaignSummary {
   id: number;
@@ -29,6 +30,8 @@ export interface PartySource {
   removeFromSheet(characterId: number, effectId: string): Promise<void>;
   /** Sets how many spell slots or feature uses are spent on the D&D Beyond sheet. */
   setUses(characterId: number, target: UseTarget, used: number): Promise<void>;
+  /** Spends one slot or use, counting from what the sheet says right now. */
+  spend(characterId: number, target: UseTarget): Promise<SlotCount>;
 }
 
 /** Thrown when an effect id isn't something a sheet can hold. */
@@ -136,6 +139,20 @@ export class DdbPartySource implements PartySource {
     const key = `character:${characterId}`;
     const char = await this.client.get<DdbCharacter>(ENDPOINTS.character.get(characterId), key, CHARACTER_TTL);
     findUses(summarizeCharacter(char, null), target, used);
+    await this.saveUses(characterId, target, used);
+  }
+
+  async spend(characterId: number, target: UseTarget): Promise<SlotCount> {
+    const key = `character:${characterId}`;
+    this.client.invalidateCache(key);
+    const char = await this.client.get<DdbCharacter>(ENDPOINTS.character.get(characterId), key, CHARACTER_TTL);
+    const count = spendOne(summarizeCharacter(char, null), target);
+    await this.saveUses(characterId, target, count.used);
+    return count;
+  }
+
+  private async saveUses(characterId: number, target: UseTarget, used: number): Promise<void> {
+    const key = `character:${characterId}`;
     if (target.kind === "feature") {
       const { id, entityTypeId } = target;
       await this.client.put(ENDPOINTS.character.updateLimitedUse(), { characterId, id, entityTypeId, uses: used }, [key]);

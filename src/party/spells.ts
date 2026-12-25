@@ -1,5 +1,7 @@
 import type { DdbCharacter, DdbSpell } from "../types/character.js";
 import { ABILITY_NAMES } from "../utils/character-calculations.js";
+import { limitedUseTotal, type LimitedUse } from "../utils/limited-use.js";
+import { spellCast, type CastDefinition, type Caster, type CastSource, type SpellCast } from "./casting.js";
 import { castingClasses, ownSlots, pactSlots, spellSlots, type CasterClass, type SlotCount } from "../utils/spell-slots.js";
 
 export interface PartySpell {
@@ -9,6 +11,8 @@ export interface PartySpell {
   /** Prepared for free, such as Cleric domain spells. */
   alwaysPrepared: boolean;
   details: SpellDetails;
+  /** What casting it spends and rolls. */
+  cast: SpellCast;
 }
 
 /** What the information panel shows for a spell. */
@@ -88,6 +92,10 @@ function spellDetails(def: DdbSpell["definition"] & DefinitionExtras): SpellDeta
 type SheetSpell = Omit<DdbSpell, "definition"> & {
   definition: DdbSpell["definition"] | null;
   countsAsKnownSpell?: boolean | null;
+  entityTypeId?: number | null;
+  castAtLevel?: number | null;
+  spellCastingAbilityId?: number | null;
+  limitedUse?: LimitedUse | null;
 };
 
 interface SpellExtras {
@@ -120,26 +128,51 @@ export function subclassSpellRequests(char: DdbCharacter): SubclassSpellRequest[
   });
 }
 
+const NO_BONUSES: Caster = {
+  level: 1, proficiencyBonus: 2, abilityMod: () => 0, spellcasting: [], cantripDamage: () => 0, healingBonus: () => 0, maxHealingAtZero: false,
+};
+
 /**
  * Cantrips and prepared spells by level, with slots. `subclassSpells` are the
- * always-prepared spells looked up for the character's subclasses.
+ * always-prepared spells looked up for the character's subclasses, and `caster`
+ * holds what the character adds to their rolls.
  */
-export function characterSpells(char: DdbCharacter, subclassSpells: DdbSpell[] = []): SpellLevel[] {
+export function characterSpells(char: DdbCharacter, subclassSpells: DdbSpell[] = [], caster: Caster = NO_BONUSES): SpellLevel[] {
   const extras = char as unknown as SpellExtras;
   const byLevel = new Map<number, Map<string, PartySpell>>();
+  const slotLevels = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((level) => spellSlots(char, level) || pactSlots(char, level));
 
-  const add = (spell: SheetSpell, alwaysPrepared: boolean) => {
+  const countUses = (spell: SheetSpell): SpellCast["uses"] => {
+    const use = spell.limitedUse;
+    if (!use || spell.id == null || !spell.entityTypeId) return null;
+    const total = limitedUseTotal(use, (id) => caster.abilityMod(id), caster.proficiencyBonus);
+    if (total <= 0) return null;
+    return { id: String(spell.id), entityTypeId: String(spell.entityTypeId), total, used: Math.min(Math.max(use.numberUsed ?? 0, 0), total) };
+  };
+
+  const add = (spell: SheetSpell, alwaysPrepared: boolean, source: CastSource, usesSlot = spell.usesSpellSlot) => {
     const def = spell.definition;
     if (!def) return;
     const spells = byLevel.get(def.level) ?? new Map<string, PartySpell>();
     byLevel.set(def.level, spells);
     const known = spells.get(def.name);
+    const baseLevel = spell.castAtLevel ?? def.level;
+    const levels = [baseLevel, ...slotLevels.filter((level) => level >= def.level)];
+    const cast: SpellCast = {
+      ...spellCast(def as CastDefinition, source, levels, caster),
+      usesSlot: def.level > 0 && Boolean(usesSlot || known?.cast.usesSlot),
+      baseLevel,
+      uses: countUses(spell),
+    };
+    // The same spell can be granted twice, such as once a day for free and also with slots.
+    if (known?.cast.uses && !cast.uses) Object.assign(cast, { uses: known.cast.uses, baseLevel: known.cast.baseLevel, levels: { ...known.cast.levels, ...cast.levels } });
     spells.set(def.name, {
       name: def.name,
       concentration: Boolean(def.concentration),
       ritual: Boolean(def.ritual),
       alwaysPrepared: def.level > 0 && (alwaysPrepared || Boolean(known?.alwaysPrepared)),
       details: spellDetails(def),
+      cast,
     });
   };
 
@@ -152,14 +185,15 @@ export function characterSpells(char: DdbCharacter, subclassSpells: DdbSpell[] =
         spell.prepared ||
         spell.alwaysPrepared ||
         (knownCounts && Boolean(spell.countsAsKnownSpell));
-      if (ready) add(spell, spell.alwaysPrepared);
+      if (ready) add(spell, spell.alwaysPrepared, { className: cls?.definition.name });
     }
   }
   // Spells granted by class features, race, background and feats need no preparing.
   for (const source of ["class", "race", "background", "feat"] as const) {
-    for (const spell of char.spells?.[source] ?? []) add(spell, true);
+    for (const spell of char.spells?.[source] ?? []) add(spell, true, { abilityId: (spell as SheetSpell).spellCastingAbilityId });
   }
-  for (const spell of subclassSpells) add(spell, true);
+  // Looked-up spells come without a sheet entry, but they are cast with slots like any class spell.
+  for (const spell of subclassSpells) add(spell, true, {}, true);
 
   const levels: SpellLevel[] = [];
   for (let level = 0; level <= 9; level++) {
