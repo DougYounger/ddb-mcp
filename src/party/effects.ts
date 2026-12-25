@@ -31,7 +31,7 @@ export interface EffectDef {
 
 /** Always-present dashboard lamps on every card, toggled on and off. */
 export const LAMPS: EffectDef[] = [
-  { id: "concentration", name: "Concentrating", icon: "concentration-orb", kind: "lamp", tone: "info",
+  { id: "concentration", name: "Concentrating", icon: "brain", kind: "lamp", tone: "info",
     blurb: "Holding a concentration spell. Taking damage means a Constitution save (DC 10 or half the damage, whichever is higher)." },
   { id: "enemy-advantage", name: "Easy target", icon: "target-arrows", kind: "lamp", tone: "bad",
     blurb: "Attacks against this character have advantage." },

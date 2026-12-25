@@ -422,26 +422,25 @@ body.demo .title::after {
 
 .featured-top {
   display: grid;
-  grid-template-columns: 300px 56px minmax(0, 1fr);
-  /* Numbers, lamps and effects, abilities: together the height of the 300px
+  grid-template-columns: 300px minmax(0, 1fr);
+  /* Numbers, effects, abilities: together the height of the 300px
      portrait. The middle one grows if effects wrap a lot. */
   grid-template-rows: minmax(34px, auto) minmax(144px, auto) 102px;
   gap: 10px 12px;
   align-items: stretch;
 }
 
-/* No stats to show: just the lamps and effects, as tall as the portrait. */
+/* No stats to show: just the effects, as tall as the portrait. */
 .featured-top:not(:has(.abilities)) { grid-template-rows: 300px 0 0; row-gap: 0; }
 
 .featured-top .portrait { grid-row: 1 / 4; align-self: start; }
-.featured-top .chips { grid-column: 2 / -1; align-items: center; gap: 6px; margin: 0; }
+.featured-top .chips { align-items: center; gap: 6px; margin: 0; }
 .featured-top .chip { gap: 6px; padding: 4px 10px; }
 .chip.hp { border-color: var(--blood); }
 .chip.hp .chip-value { color: var(--blood); }
 .chip.hp .hp-temp { margin-left: 4px; color: var(--ink-soft); }
 .chip.hp .hp-temp.active { color: #1f5f8a; }
 .featured-top + .section { margin-top: 16px; }
-.featured-top .abilities { grid-column: 2 / -1; }
 
 .featured .portrait { width: 300px; }
 .featured .portrait-placeholder { font-size: 96px; }

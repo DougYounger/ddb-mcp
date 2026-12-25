@@ -167,20 +167,23 @@ function makePortrait(member) {
   return frame;
 }
 
+function lampButton(member, lamp) {
+  return iconButton(lamp, {
+    lit: Boolean(member.effects.lamps[lamp.id]),
+    onClick: () => change(member, { action: "toggle-lamp", lamp: lamp.id }),
+  });
+}
+
 function makeLamps(member) {
   const lamps = el("div", "lamps");
-  for (const lamp of state.catalog.lamps) {
-    const on = Boolean(member.effects.lamps[lamp.id]);
-    lamps.appendChild(iconButton(lamp, {
-      lit: on,
-      onClick: () => change(member, { action: "toggle-lamp", lamp: lamp.id }),
-    }));
-  }
+  lamps.append(...state.catalog.lamps.map((lamp) => lampButton(member, lamp)));
   return lamps;
 }
 
-function makeEffects(member) {
+/** Conditions and effects. `lamps` lists any lamps to put in front of them. */
+function makeEffects(member, lamps = []) {
   const effects = el("div", "effects");
+  effects.append(...lamps.map((lamp) => lampButton(member, lamp)));
   const shown = new Set();
   for (const cond of member.conditions) {
     const def = state.catalog.conditions.find((c) => c.ddbConditionId === cond.id);
@@ -675,13 +678,14 @@ function renderFeatured(member) {
 
   const top = el("div", "featured-top");
   const portrait = makePortrait(member);
-  top.append(portrait, makeLamps(member), makeEffects(member));
+  // No lamp column here: Concentrating sits with the effects, and the other lamps are for party cards.
+  top.append(portrait, makeEffects(member, state.catalog.lamps.filter((l) => l.id === "concentration")));
   panel.appendChild(top);
 
   const stats = member.stats;
   if (!stats) return panel;
 
-  // Beside the portrait, above the lamps and effects.
+  // Beside the portrait, above the effects.
   const numbers = makeChips([
     ["AC", String(stats.ac), { title: "Armor Class", text: "An attack hits when its total equals or beats this number. Includes equipped armor, shield and magic items, but not effects added on this page." }],
     ["Initiative", signed(stats.initiative), {
@@ -730,7 +734,7 @@ function renderFeatured(member) {
     box.appendChild(save);
     abilities.appendChild(box);
   }
-  // Under the lamps and effects, down to the portrait's bottom edge.
+  // Under the effects, down to the portrait's bottom edge.
   top.appendChild(abilities);
 
   const skills = el("div", "skills");
