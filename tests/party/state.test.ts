@@ -11,6 +11,15 @@ describe("applyChange", () => {
     expect(applyChange(on, { action: "toggle-lamp", lamp: "concentration" }).lamps.concentration).toBe(false);
   });
 
+  it("remembers the spell concentrated on until the lamp goes off", () => {
+    let m = applyChange(emptyMember(), { action: "concentrate", spell: "Bless" });
+    m = applyChange(m, { action: "concentrate", spell: "Bane" });
+    expect(m).toMatchObject({ lamps: { concentration: true }, concentratingOn: "Bane" });
+    expect(applyChange(m, { action: "toggle-lamp", lamp: "enemy-advantage" }).concentratingOn).toBe("Bane");
+    expect(applyChange(m, { action: "toggle-lamp", lamp: "concentration" })).toMatchObject({ lamps: { concentration: false }, concentratingOn: null });
+    expect(() => applyChange(m, { action: "concentrate" } as never)).toThrow();
+  });
+
   it("adds an effect once and removes it", () => {
     let m = applyChange(emptyMember(), { action: "add", effect: "bless" });
     m = applyChange(m, { action: "add", effect: "bless" });

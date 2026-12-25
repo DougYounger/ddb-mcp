@@ -6,6 +6,8 @@ import { isKnownEffect, LAMPS } from "./effects.js";
 export interface MemberEffects {
   lamps: Record<string, boolean>;
   effects: string[];
+  /** The spell being concentrated on, when it was cast from this page. */
+  concentratingOn?: string | null;
 }
 
 export interface CampaignState {
@@ -33,6 +35,7 @@ const LAMP_IDS = new Set(LAMPS.map((l) => l.id));
 
 export type EffectChange =
   | { action: "toggle-lamp"; lamp: string }
+  | { action: "concentrate"; spell: string }
   | { action: "add"; effect: string }
   | { action: "remove"; effect: string }
   | { action: "clear" };
@@ -42,7 +45,15 @@ export function applyChange(member: MemberEffects, change: EffectChange): Member
   switch (change.action) {
     case "toggle-lamp":
       if (!LAMP_IDS.has(change.lamp)) throw new Error(`Unknown lamp: ${change.lamp}`);
-      return { ...member, lamps: { ...member.lamps, [change.lamp]: !member.lamps[change.lamp] } };
+      return {
+        ...member,
+        lamps: { ...member.lamps, [change.lamp]: !member.lamps[change.lamp] },
+        // Switching the lamp off ends the spell; switching it on by hand doesn't say which one it is.
+        ...(change.lamp === "concentration" && { concentratingOn: null }),
+      };
+    case "concentrate":
+      if (typeof change.spell !== "string" || !change.spell || change.spell.length > 200) throw new Error("spell is required");
+      return { ...member, lamps: { ...member.lamps, concentration: true }, concentratingOn: change.spell };
     case "add":
       if (!isKnownEffect(change.effect) || LAMP_IDS.has(change.effect)) {
         throw new Error(`Unknown effect: ${change.effect}`);

@@ -575,9 +575,11 @@ function makeSpells(member) {
     const names = el("div", "spell-names");
     for (const spell of spells) {
       const item = el("button", `spell${spell.alwaysPrepared ? " always" : ""}`, spell.name);
+      const concentrating = member.effects.lamps.concentration && member.effects.concentratingOn === spell.name;
+      if (concentrating) item.classList.add("concentrating");
       item.type = "button";
       infoTarget(item, `spell:${spell.name}`, () => spellInfo(spell, level, member));
-      item.dataset.tipInfo = "Click for the full description. Right-click to cast.";
+      item.dataset.tipInfo = `${concentrating ? "Concentrating on this. " : ""}Click for the full description. Right-click to cast.`;
       item.addEventListener("contextmenu", (e) => openCastMenu(e, member, spell, level));
       if (spell.concentration) item.appendChild(el("abbr", "spell-tag", "C"));
       if (spell.ritual) item.appendChild(el("abbr", "spell-tag", "R"));
@@ -1280,9 +1282,8 @@ function openCastMenu(event, member, spell, spellLevel) {
     logCast(spell, spellLevel === 0 ? "cantrip" : (way?.label ?? "at will"), { attacks, chosen, notes, mode });
     closeRollMenu();
     const current = state.members.find((m) => m.id === member.id);
-    if (spell.concentration && current && !current.effects.lamps.concentration) {
-      change(current, { action: "toggle-lamp", lamp: "concentration" });
-    }
+    // Replaces any spell concentrated on before, since only one can be held.
+    if (spell.concentration && current) change(current, { action: "concentrate", spell: spell.name });
   };
 
   // Redrawn when a choice above changes, since those decide the dice.

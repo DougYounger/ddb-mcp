@@ -728,6 +728,10 @@ body.demo .title::after {
 
 .spell.always { border-color: #8a6a1f; background: rgba(201, 161, 74, 0.25); }
 
+/* Matches the lit Concentrating lamp. */
+.spell.concentrating { color: #0e2a42; background: var(--info); border-color: #2f6f9f; box-shadow: 0 0 8px 1px rgba(47, 127, 191, 0.75); }
+.spell.concentrating[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--blood), 0 0 10px 3px rgba(47, 127, 191, 0.75); }
+
 .spell-tag {
   padding: 0 4px;
   font-size: 11px;
