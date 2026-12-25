@@ -445,6 +445,7 @@ function spellInfo(spell, level, member) {
   const kind = level === 0 ? `${d.school} cantrip` : `${LEVEL_NAMES[level].replace(" Level", "-level")} ${d.school.toLowerCase()}`;
   return {
     title: spell.name,
+    badges: spellBadges(spell),
     subtitle: kind + (spell.ritual ? " (ritual)" : ""),
     facts: [
       ["Casting time", d.castingTime],
@@ -1031,9 +1032,11 @@ function tooltipContent(target) {
   if (target.dataset.tipInfo !== undefined) {
     const build = infoEntries.get(target.dataset.tipKey ?? target.dataset.info);
     if (!build) return null;
-    const { title, subtitle, facts = [], text } = build();
+    const { title, subtitle, facts = [], text, badges } = build();
+    const head = el("strong", "tip-head", title);
+    if (badges) head.appendChild(badges);
     const body = [...makeFacts(facts), ...(text ? [el("span", "", text)] : [])];
-    return [el("strong", "", title), el("span", "tip-subtitle", subtitle), ...body, el("em", "", target.dataset.tipInfo)];
+    return [head, el("span", "tip-subtitle", subtitle), ...body, el("em", "", target.dataset.tipInfo)];
   }
   const def = state.byId.get(target.dataset.tip);
   if (!def) return null;

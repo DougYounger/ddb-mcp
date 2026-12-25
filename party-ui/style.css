@@ -752,6 +752,9 @@ body.demo .title::after {
 
 /* Icons over the top right corner of a spell's button. */
 .spell-badges { position: absolute; top: -16px; right: -7px; display: flex; gap: 1px; pointer-events: none; }
+.tip-head .spell-badges { position: static; flex: none; gap: 3px; margin-left: auto; }
+.tip-head .spell-badge { width: 24px; height: 24px; }
+.tip-head .spell-badge .icon { width: 17px; height: 17px; }
 .spell-badge { display: grid; place-items: center; width: 20px; height: 20px; color: var(--parchment); background: #2a1e15; border: 1px solid var(--gold); border-radius: 50%; }
 .spell-badge .icon { width: 14px; height: 14px; }
 .spell-badge.brain { color: var(--info); }
@@ -791,6 +794,7 @@ body.demo .title::after {
 }
 
 .tooltip strong { font-variant: small-caps; font-size: 16px; }
+.tooltip .tip-head { display: flex; align-items: center; gap: 12px; }
 .tooltip .tip-subtitle { font-style: italic; }
 .tooltip .info-facts { gap: 2px 10px; margin: 2px 0; padding: 6px 0; font-size: 13px; }
 .tooltip em { color: var(--ink-soft); font-size: 12px; }
