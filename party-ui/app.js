@@ -1302,10 +1302,23 @@ function openCastMenu(event, member, spell, spellLevel) {
     };
     if (isAttack) {
       const damage = diceText(0);
+      // [Attack] [▲] [▼]: a plain attack, then the marks used on skills for the other two.
+      const attackRow = el("div", "attack-row");
+      for (const [mode, name] of ROLL_MODES) {
+        const [symbol] = ROLL_MARKS[mode] ?? [];
+        const node = button(symbol ?? "Attack", "", 0, mode);
+        const automatic = mode === usual && usual !== "normal";
+        if (symbol) {
+          node.classList.add("cast-mode", mode);
+          node.setAttribute("aria-label", `Attack with ${mode}`);
+          node.title = automatic ? `${name}, which applies right now` : name;
+        }
+        node.classList.toggle("automatic", automatic);
+        attackRow.appendChild(node);
+      }
       buttons.replaceChildren(
         el("p", "", `${signed(cast.attack)} to hit${damage ? `, ${damage}` : ""}`),
-        el("p", "cast-hint", "Click to attack"),
-        ...ROLL_MODES.map(([mode, name]) => button(name, mode === usual && usual !== "normal" ? "automatic" : "", 0, mode)),
+        attackRow,
       );
     } else if (optionRoll >= 0) {
       const { choices } = cast.levels[way?.level ?? cast.baseLevel].rolls[optionRoll];
