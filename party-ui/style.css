@@ -531,6 +531,14 @@ body.demo .title::after {
   color: var(--ink-soft);
 }
 
+/* Rolls with advantage or disadvantage */
+.roll-mark { font-size: 12px; line-height: 1; }
+.roll-mark.advantage { color: #1f7a3c; }
+.roll-mark.disadvantage { color: var(--blood); }
+.ability-check, .ability-save { position: relative; }
+.ability .roll-mark { position: absolute; right: -5px; top: 2px; }
+.ability .ability-save .roll-mark { right: 0; top: -9px; }
+
 .dot {
   width: 8px;
   height: 8px;

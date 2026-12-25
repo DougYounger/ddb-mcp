@@ -1,5 +1,6 @@
 import type { DdbCharacter, DdbModifier, DdbSpell } from "../types/character.js";
 import { characterFeatures, type FeatureGroup } from "./features.js";
+import { armorStealthNotes, rollNotes, type RollNote } from "./rolls.js";
 import { characterSpells, type SpellLevel } from "./spells.js";
 import {
   calculateAc,
@@ -190,6 +191,9 @@ export interface AbilityStat {
   mod: number;
   save: number;
   saveProficient: boolean;
+  /** Advantage and disadvantage from the sheet. */
+  checkNotes: RollNote[];
+  saveNotes: RollNote[];
 }
 
 export interface SkillStat {
@@ -197,6 +201,8 @@ export interface SkillStat {
   ability: string;
   bonus: number;
   proficiency: "none" | "half" | "proficient" | "expertise";
+  /** Advantage and disadvantage from the sheet. */
+  notes: RollNote[];
 }
 
 export interface SpellcastingStat {
@@ -323,6 +329,8 @@ export function characterStats(char: DdbCharacter): CharacterStats {
   const has = (subType: string, type: string) => hasModifierBySubType(modifiers, subType, type);
   const halfProf = has("ability-checks", "half-proficiency");
 
+  const checkSubTypes = (id: number) => ["ability-checks", `${ABILITY_FULL[id - 1].toLowerCase()}-ability-checks`];
+
   const abilities: AbilityStat[] = ABILITY_ABBR.map((abbr, idx) => {
     const id = idx + 1;
     const score = abilityScore(char, modifiers, id);
@@ -330,7 +338,11 @@ export function characterStats(char: DdbCharacter): CharacterStats {
     const saveSub = SAVING_THROW_SUBTYPES[id];
     const saveProficient = has(saveSub, "proficiency");
     const save = mod + (saveProficient ? pb : 0) + bonusFor(modifiers, [saveSub, "saving-throws"]);
-    return { id, abbr, name: ABILITY_FULL[idx], score, mod, save, saveProficient };
+    return {
+      id, abbr, name: ABILITY_FULL[idx], score, mod, save, saveProficient,
+      checkNotes: rollNotes(char, modifiers, checkSubTypes(id)),
+      saveNotes: rollNotes(char, modifiers, [saveSub, "saving-throws"]),
+    };
   });
 
   const skills: SkillStat[] = SKILL_DEFINITIONS.map((skill) => {
@@ -348,7 +360,9 @@ export function characterStats(char: DdbCharacter): CharacterStats {
       profPart = Math.floor(pb / 2);
     }
     const bonus = ability.mod + profPart + bonusFor(modifiers, [skill.subType, "ability-checks"]);
-    return { name: skill.name, ability: ability.abbr, bonus, proficiency };
+    const notes = rollNotes(char, modifiers, [skill.subType, "skill-checks", ...checkSubTypes(skill.abilityId)]);
+    if (skill.subType === "stealth") notes.push(...armorStealthNotes(char, modifiers));
+    return { name: skill.name, ability: ability.abbr, bonus, proficiency, notes };
   });
 
   const dex = abilities[1].mod;

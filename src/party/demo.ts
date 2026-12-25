@@ -1,8 +1,12 @@
 import type { CharacterStats, PartyMember } from "./model.js";
+import type { RollNote } from "./rolls.js";
 import type { FeatureGroup, PartyFeature } from "./features.js";
 import { findUses, type UseTarget } from "./uses.js";
 import type { PartySpell, SpellDetails, SpellLevel } from "./spells.js";
 import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
+
+const DWARVEN_RESILIENCE: RollNote = { mode: "advantage", source: "Dwarven Resilience", when: "Against poison" };
+const PLATE: RollNote = { mode: "disadvantage", source: "Plate", when: null };
 
 function demoStats(scores: number[], saveProf: number[], skills: Record<string, "proficient" | "expertise">): CharacterStats {
   const pb = 3;
@@ -11,7 +15,7 @@ function demoStats(scores: number[], saveProf: number[], skills: Record<string, 
   const abilities = scores.map((score, i) => {
     const mod = Math.floor((score - 10) / 2);
     const prof = saveProf.includes(i + 1);
-    return { id: i + 1, abbr: abbr[i], name: names[i], score, mod, save: mod + (prof ? pb : 0), saveProficient: prof };
+    return { id: i + 1, abbr: abbr[i], name: names[i], score, mod, save: mod + (prof ? pb : 0), saveProficient: prof, checkNotes: [], saveNotes: [DWARVEN_RESILIENCE] };
   });
   const defs: Array<[string, number]> = [
     ["Acrobatics", 2], ["Animal Handling", 5], ["Arcana", 4], ["Athletics", 1], ["Deception", 6], ["History", 4],
@@ -21,7 +25,7 @@ function demoStats(scores: number[], saveProf: number[], skills: Record<string, 
   const skillStats = defs.map(([name, ab]) => {
     const p = skills[name] ?? "none";
     const bonus = abilities[ab - 1].mod + (p === "expertise" ? pb * 2 : p === "proficient" ? pb : 0);
-    return { name, ability: abbr[ab - 1], bonus, proficiency: p };
+    return { name, ability: abbr[ab - 1], bonus, proficiency: p, notes: name === "Stealth" ? [PLATE] : [] };
   });
   const wis = abilities[4].mod;
   return {

@@ -45,3 +45,28 @@ export function rollPool(pool, { modifier = 0, mode = "normal", roll = rollDie }
   const total = dice.reduce((sum, d) => (d.dropped ? sum : sum + d.value), modifier);
   return { dice, modifier, total, natural };
 }
+
+/**
+ * Advantage and disadvantage from conditions and spell effects on a character.
+ * `active` lists { def, level } with the catalog entry; `on` is "check" or "save".
+ */
+export function effectNotes(active, on, ability) {
+  return active.flatMap(({ def, level }) =>
+    (def.rolls ?? [])
+      .filter((r) => r.on === on && (!r.ability || r.ability === ability) && (level ?? 1) >= (r.minLevel ?? 1))
+      .map((r) => ({ mode: r.mode, source: def.name, when: r.when ?? null })),
+  );
+}
+
+/**
+ * How to roll given everything that applies, plus the mode picked by hand.
+ * Notes with a `when` are left to the player. Any advantage and any
+ * disadvantage cancel out, however many there are of each.
+ */
+export function rollMode(notes, picked = "normal") {
+  const modes = new Set([picked, ...notes.filter((n) => !n.when).map((n) => n.mode)]);
+  const advantage = modes.has("advantage");
+  const disadvantage = modes.has("disadvantage");
+  if (advantage === disadvantage) return { mode: "normal", canceled: advantage };
+  return { mode: advantage ? "advantage" : "disadvantage", canceled: false };
+}

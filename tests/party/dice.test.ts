@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { CONDITIONS, EFFECTS } from "../../src/party/effects.js";
 // @ts-expect-error the page's scripts are plain JavaScript
-import { DICE, formula, rollDie, rollPool } from "../../party-ui/dice.js";
+import { DICE, effectNotes, formula, rollDie, rollMode, rollPool } from "../../party-ui/dice.js";
 
 /** Rolls the given numbers in order. */
 const fixed = (...values: number[]) => () => values.shift()!;
@@ -49,5 +50,41 @@ describe("formula", () => {
     expect(formula({ 20: 1, 6: 2, 8: 0 }, -1)).toBe("2d6 + 1d20 − 1");
     expect(formula({ 100: 1 })).toBe("1d100");
     expect(formula({})).toBe("");
+  });
+});
+
+describe("rollMode", () => {
+  const note = (mode: string, when: string | null = null) => ({ mode, source: "X", when });
+
+  it("cancels out however many there are, and leaves situational ones to the player", () => {
+    expect(rollMode([])).toEqual({ mode: "normal", canceled: false });
+    expect(rollMode([note("advantage")]).mode).toBe("advantage");
+    expect(rollMode([note("advantage"), note("advantage"), note("disadvantage")])).toEqual({ mode: "normal", canceled: true });
+    expect(rollMode([note("advantage", "Against poison")]).mode).toBe("normal");
+  });
+
+  it("counts the mode picked by hand", () => {
+    expect(rollMode([], "advantage").mode).toBe("advantage");
+    expect(rollMode([note("disadvantage")], "advantage")).toEqual({ mode: "normal", canceled: true });
+    expect(rollMode([note("disadvantage")], "disadvantage").mode).toBe("disadvantage");
+  });
+});
+
+describe("effectNotes", () => {
+  const notes = (id: string, on: string, ability: string, level: number | null = null) =>
+    effectNotes([{ def: [...EFFECTS, ...CONDITIONS].find((e) => e.id === id), level }], on, ability);
+
+  it("knows which rolls conditions and spells change", () => {
+    expect(notes("poisoned", "check", "WIS")).toEqual([{ mode: "disadvantage", source: "Poisoned", when: null }]);
+    expect(notes("poisoned", "save", "WIS")).toEqual([]);
+    expect(notes("haste", "save", "DEX")[0].mode).toBe("advantage");
+    expect(notes("haste", "save", "STR")).toEqual([]);
+    expect(notes("frightened", "check", "STR")[0].when).toMatch(/in sight/);
+  });
+
+  it("adds saves from exhaustion level 3", () => {
+    expect(notes("exhaustion", "check", "STR")).toHaveLength(1);
+    expect(notes("exhaustion", "save", "STR", 2)).toHaveLength(0);
+    expect(notes("exhaustion", "save", "STR", 3)).toHaveLength(1);
   });
 });

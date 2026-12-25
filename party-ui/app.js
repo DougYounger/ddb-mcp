@@ -1,4 +1,4 @@
-import { DICE, formula, rollPool } from "/dice.js";
+import { DICE, effectNotes, formula, rollMode, rollPool } from "/dice.js";
 import { ICONS } from "/icons.js";
 
 const AUTO_REFRESH_MS = 60_000;
@@ -301,16 +301,53 @@ function infoTarget(node, key, build) {
   return node;
 }
 
+/** Conditions and effects on a character, from the sheet and from this page. */
+function activeEffects(member) {
+  const active = new Map();
+  for (const id of member.effects.effects) active.set(id, { def: state.byId.get(id), level: null });
+  for (const { id, level } of member.conditions) {
+    const def = state.catalog.conditions.find((c) => c.ddbConditionId === id);
+    if (def) active.set(def.id, { def, level });
+  }
+  return [...active.values()].filter(({ def }) => def);
+}
+
+/** Lines for the hover details that say what gives advantage or disadvantage. */
+function noteFacts(notes) {
+  const always = notes.filter((n) => !n.when);
+  const names = (mode) => always.filter((n) => n.mode === mode).map((n) => n.source).join(", ");
+  return [
+    ["Advantage", names("advantage")],
+    ["Disadvantage", names("disadvantage")],
+    ["Rolls as", rollMode(notes).canceled && "Normal, they cancel out"],
+    ...notes.filter((n) => n.when).map((n) => ["Situational", `${n.mode === "advantage" ? "Advantage" : "Disadvantage"} from ${n.source}: ${n.when}`]),
+  ];
+}
+
+const ROLL_MARKS = { advantage: ["▲", "Advantage"], disadvantage: ["▼", "Disadvantage"] };
+
 /**
  * Makes a node roll a d20 plus `bonus` when clicked, as `label` in the dice
- * window. Its details, from build() as in infoTarget, show on hover.
+ * window. `notes` say what gives it advantage or disadvantage: that is applied
+ * to the roll and marked on the node. Details, from build() as in infoTarget,
+ * show on hover.
  */
-function rollTarget(node, key, label, bonus, build) {
-  infoEntries.set(key, build);
+function rollTarget(node, key, label, bonus, notes, build) {
+  infoEntries.set(key, () => {
+    const info = build();
+    return { ...info, facts: [...(info.facts ?? []), ...noteFacts(notes)] };
+  });
+  const [symbol, name] = ROLL_MARKS[rollMode(notes).mode] ?? [];
+  if (symbol) {
+    const mark = el("span", `roll-mark ${rollMode(notes).mode}`, symbol);
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", name);
+    node.appendChild(mark);
+  }
   node.dataset.tipKey = key;
   node.dataset.tipInfo = "Click to roll.";
   node.classList.add("info-target");
-  node.addEventListener("click", () => rollCheck(label, bonus));
+  node.addEventListener("click", () => rollCheck(label, bonus, notes));
   return node;
 }
 
@@ -635,21 +672,22 @@ function renderFeatured(member) {
     ]));
   }
 
+  const active = activeEffects(member);
   const abilities = el("div", "abilities");
   for (const a of stats.abilities) {
     const box = el("div", "ability");
     const check = el("button", "ability-check");
     check.type = "button";
-    rollTarget(check, `ability:${a.abbr}`, `${a.name} check`, a.mod, () => abilityInfo(a));
     check.appendChild(el("span", "ability-abbr", a.abbr));
     check.appendChild(el("span", "ability-mod", signed(a.mod)));
     check.appendChild(el("span", "ability-score", String(a.score)));
+    rollTarget(check, `ability:${a.abbr}`, `${a.name} check`, a.mod, [...a.checkNotes, ...effectNotes(active, "check", a.abbr)], () => abilityInfo(a));
     box.appendChild(check);
     const save = el("button", `ability-save${a.saveProficient ? " prof" : ""}`);
     save.type = "button";
-    rollTarget(save, `save:${a.abbr}`, `${a.name} save`, a.save, () => saveInfo(a, stats));
     save.appendChild(el("span", "dot"));
     save.appendChild(el("span", "", `Save ${signed(a.save)}`));
+    rollTarget(save, `save:${a.abbr}`, `${a.name} save`, a.save, [...a.saveNotes, ...effectNotes(active, "save", a.abbr)], () => saveInfo(a, stats));
     box.appendChild(save);
     abilities.appendChild(box);
   }
@@ -660,10 +698,10 @@ function renderFeatured(member) {
   for (const s of stats.skills) {
     const row = el("button", `skill ${s.proficiency}`);
     row.type = "button";
-    rollTarget(row, `skill:${s.name}`, `${s.name} check`, s.bonus, () => skillInfo(s, stats));
     row.appendChild(el("span", "dot"));
     row.appendChild(el("span", "skill-bonus", signed(s.bonus)));
     row.appendChild(el("span", "skill-name", s.name));
+    rollTarget(row, `skill:${s.name}`, `${s.name} check`, s.bonus, [...s.notes, ...effectNotes(active, "check", s.ability)], () => skillInfo(s, stats));
     row.appendChild(el("span", "skill-ability", s.ability));
     skills.appendChild(row);
   }
@@ -999,16 +1037,22 @@ function resetPool() {
   renderDice();
 }
 
-/** Rolls, using up advantage or disadvantage if there is one d20 for it to apply to. */
-function rollAndLog(label, pool, modifier) {
-  const mode = pool[20] === 1 ? dice.mode : "normal";
+/**
+ * Rolls and shows the result. A lone d20 gets the advantage or disadvantage
+ * from `notes` and from the button picked by hand, which is then used up.
+ */
+function rollAndLog(label, pool, modifier, notes = []) {
+  const picked = pool[20] === 1 ? dice.mode : "normal";
+  const { mode, canceled } = rollMode(notes, picked);
   const result = rollPool(pool, { modifier, mode });
-  if (mode !== "normal") dice.mode = "normal";
+  if (picked !== "normal") dice.mode = "normal";
+  const sources = notes.filter((n) => !n.when && n.mode === mode).map((n) => n.source).join(", ");
 
   const entry = el("article", "roll");
   const head = el("div", "roll-head");
   head.appendChild(el("span", "roll-label", label));
-  if (mode !== "normal") head.appendChild(el("span", "roll-note", mode));
+  if (mode !== "normal") head.appendChild(el("span", "roll-note", sources ? `${mode} (${sources})` : mode));
+  if (canceled) head.appendChild(el("span", "roll-note", "advantage and disadvantage cancel"));
   if (result.natural) {
     entry.classList.add(result.natural === 20 ? "nat20" : "nat1");
     head.appendChild(el("span", "roll-note", `natural ${result.natural}`));
@@ -1033,9 +1077,9 @@ function rollAndLog(label, pool, modifier) {
   renderDice();
 }
 
-function rollCheck(label, bonus) {
+function rollCheck(label, bonus, notes) {
   hideTooltip();
-  rollAndLog(label, { 20: 1 }, bonus);
+  rollAndLog(label, { 20: 1 }, bonus, notes);
 }
 
 function setupDice() {
