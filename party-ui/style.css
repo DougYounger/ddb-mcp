@@ -423,14 +423,14 @@ body.demo .title::after {
 .featured-top {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
-  /* Numbers, effects, abilities: together the height of the 300px
-     portrait. The middle one grows if effects wrap a lot. */
+  /* Numbers, effects, abilities: together the height of the 300px portrait.
+     The effects take one row of icons, and the rest of the middle is free. */
   grid-template-rows: minmax(34px, auto) minmax(144px, auto) 102px;
   gap: 10px 12px;
   align-items: stretch;
 }
 
-/* No stats to show: just the effects, as tall as the portrait. */
+/* No stats to show: just the effects beside the portrait. */
 .featured-top:not(:has(.abilities)) { grid-template-rows: 300px 0 0; row-gap: 0; }
 
 .featured-top .portrait { grid-row: 1 / 4; align-self: start; }
@@ -444,9 +444,10 @@ body.demo .title::after {
 
 .featured .portrait { width: 300px; }
 .featured .portrait-placeholder { font-size: 96px; }
-.featured .fx { width: 42px; height: 42px; }
-.featured .fx .icon { width: 30px; height: 30px; }
-.featured .effects { gap: 6px; }
+/* One row of icons, which shrink when there are too many to fit. */
+.featured .effects { flex-wrap: nowrap; align-items: center; align-self: start; height: 56px; gap: 6px; }
+.featured .fx { flex: 0 1 42px; min-width: 0; height: auto; aspect-ratio: 1; }
+.featured .fx .icon { width: 72%; height: 72%; }
 
 /* Reusable collapsible section, built by collapsible() in app.js */
 .section { margin-top: 10px; }
