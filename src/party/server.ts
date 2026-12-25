@@ -10,7 +10,7 @@ import type { EffectChange, PartyStateStore } from "./state.js";
 export interface PartyServerOptions {
   source: PartySource;
   store: PartyStateStore;
-  /** Folder holding index.html, app.js, style.css and icons.js. */
+  /** Folder holding index.html, app.js, dice.js, style.css and icons.js. */
   uiDir: string;
   /** Folder of optional per-character portraits: <portraitDir>/<characterId>/<state>.png */
   portraitDir: string;
@@ -22,6 +22,7 @@ const UI_FILES: Record<string, string> = {
   "/": "index.html",
   "/index.html": "index.html",
   "/app.js": "app.js",
+  "/dice.js": "dice.js",
   "/style.css": "style.css",
   "/icons.js": "icons.js",
 };

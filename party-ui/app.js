@@ -1,3 +1,4 @@
+import { DICE, formula, rollPool } from "/dice.js";
 import { ICONS } from "/icons.js";
 
 const AUTO_REFRESH_MS = 60_000;
@@ -17,6 +18,16 @@ const els = {
   picker: document.getElementById("picker"),
   pickerSearch: document.getElementById("picker-search"),
   pickerList: document.getElementById("picker-list"),
+  dice: document.getElementById("dice"),
+  diceOpen: document.getElementById("dice-open"),
+  diceClose: document.getElementById("dice-close"),
+  diceLog: document.getElementById("dice-log"),
+  diceClearLog: document.getElementById("dice-clear-log"),
+  diceModes: document.getElementById("dice-modes"),
+  diceTray: document.getElementById("dice-tray"),
+  diceModifier: document.getElementById("dice-modifier"),
+  diceReset: document.getElementById("dice-reset"),
+  diceRoll: document.getElementById("dice-roll"),
 };
 
 const state = {
@@ -290,6 +301,19 @@ function infoTarget(node, key, build) {
   return node;
 }
 
+/**
+ * Makes a node roll a d20 plus `bonus` when clicked, as `label` in the dice
+ * window. Its details, from build() as in infoTarget, show on hover.
+ */
+function rollTarget(node, key, label, bonus, build) {
+  infoEntries.set(key, build);
+  node.dataset.tipKey = key;
+  node.dataset.tipInfo = "Click to roll.";
+  node.classList.add("info-target");
+  node.addEventListener("click", () => rollCheck(label, bonus));
+  return node;
+}
+
 const SAFE_TAGS = new Set([
   "P", "BR", "STRONG", "B", "EM", "I", "UL", "OL", "LI", "H3", "H4", "H5", "SPAN", "DIV",
   "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "CAPTION",
@@ -332,7 +356,7 @@ function renderInfo() {
   els.info.classList.toggle("open", Boolean(build));
   els.info.hidden = infoEntries.size === 0;
   if (!build) {
-    els.info.replaceChildren(el("p", "info-empty", "Click a spell, feature, skill, ability or number to see its details here."));
+    els.info.replaceChildren(el("p", "info-empty", "Click a spell, feature or number to see its details here."));
     return;
   }
 
@@ -419,15 +443,19 @@ function breakdown(total, parts) {
   return lines;
 }
 
-function abilityInfo(a, stats) {
+function abilityInfo(a) {
   return {
     title: a.name,
     subtitle: `Score ${a.score}, modifier ${signed(a.mod)}`,
-    facts: [
-      ["Saving throw", signed(a.save)],
-      ...breakdown(a.save, [[`${a.abbr} modifier`, a.mod], ["Proficiency", a.saveProficient ? stats.proficiencyBonus : 0]]),
-    ],
     text: ABILITY_USES[a.abbr],
+  };
+}
+
+function saveInfo(a, stats) {
+  return {
+    title: `${a.name} Save`,
+    subtitle: `Saving throw, ${signed(a.save)}`,
+    facts: breakdown(a.save, [[`${a.abbr} modifier`, a.mod], ["Proficiency", a.saveProficient ? stats.proficiencyBonus : 0]]),
   };
 }
 
@@ -609,13 +637,17 @@ function renderFeatured(member) {
 
   const abilities = el("div", "abilities");
   for (const a of stats.abilities) {
-    const box = el("button", "ability");
-    box.type = "button";
-    infoTarget(box, `ability:${a.abbr}`, () => abilityInfo(a, stats));
-    box.appendChild(el("div", "ability-abbr", a.abbr));
-    box.appendChild(el("div", "ability-mod", signed(a.mod)));
-    box.appendChild(el("div", "ability-score", String(a.score)));
-    const save = el("div", `ability-save${a.saveProficient ? " prof" : ""}`);
+    const box = el("div", "ability");
+    const check = el("button", "ability-check");
+    check.type = "button";
+    rollTarget(check, `ability:${a.abbr}`, `${a.name} check`, a.mod, () => abilityInfo(a));
+    check.appendChild(el("span", "ability-abbr", a.abbr));
+    check.appendChild(el("span", "ability-mod", signed(a.mod)));
+    check.appendChild(el("span", "ability-score", String(a.score)));
+    box.appendChild(check);
+    const save = el("button", `ability-save${a.saveProficient ? " prof" : ""}`);
+    save.type = "button";
+    rollTarget(save, `save:${a.abbr}`, `${a.name} save`, a.save, () => saveInfo(a, stats));
     save.appendChild(el("span", "dot"));
     save.appendChild(el("span", "", `Save ${signed(a.save)}`));
     box.appendChild(save);
@@ -628,8 +660,7 @@ function renderFeatured(member) {
   for (const s of stats.skills) {
     const row = el("button", `skill ${s.proficiency}`);
     row.type = "button";
-    infoTarget(row, `skill:${s.name}`, () => skillInfo(s, stats));
-    if (PROF_LABEL[s.proficiency]) row.title = PROF_LABEL[s.proficiency];
+    rollTarget(row, `skill:${s.name}`, `${s.name} check`, s.bonus, () => skillInfo(s, stats));
     row.appendChild(el("span", "dot"));
     row.appendChild(el("span", "skill-bonus", signed(s.bonus)));
     row.appendChild(el("span", "skill-name", s.name));
@@ -888,10 +919,11 @@ function hideTooltip() {
 /** Icons (data-tip) show their reminder. Info targets with data-tip-info show their title and facts. */
 function tooltipContent(target) {
   if (target.dataset.tipInfo !== undefined) {
-    const build = infoEntries.get(target.dataset.info);
+    const build = infoEntries.get(target.dataset.tipKey ?? target.dataset.info);
     if (!build) return null;
-    const { title, subtitle, facts = [] } = build();
-    return [el("strong", "", title), el("span", "tip-subtitle", subtitle), ...makeFacts(facts), el("em", "", target.dataset.tipInfo)];
+    const { title, subtitle, facts = [], text } = build();
+    const body = [...makeFacts(facts), ...(text ? [el("span", "", text)] : [])];
+    return [el("strong", "", title), el("span", "tip-subtitle", subtitle), ...body, el("em", "", target.dataset.tipInfo)];
   }
   const def = state.byId.get(target.dataset.tip);
   if (!def) return null;
@@ -914,6 +946,136 @@ document.addEventListener("mouseover", (e) => {
   els.tooltip.style.left = `${left + window.scrollX}px`;
   els.tooltip.style.top = `${top + window.scrollY}px`;
 });
+
+// ---------------------------------------------------------------------------
+// Dice
+
+const MAX_DICE = 20;
+const MAX_LOG = 30;
+const ROLL_MODES = [["normal", "Normal"], ["advantage", "Advantage"], ["disadvantage", "Disadvantage"]];
+
+const dice = {
+  /** How many of each die to roll, by number of sides. */
+  pool: {},
+  mode: "normal",
+  /** The pool was just rolled: picking another die starts a new pool. */
+  rolled: false,
+};
+
+function showDice(open) {
+  els.dice.hidden = !open;
+  els.diceOpen.hidden = open;
+  document.body.classList.toggle("dice-showing", open);
+}
+
+function diceModifier() {
+  const n = Math.trunc(Number(els.diceModifier.value)) || 0;
+  return Math.max(-99, Math.min(99, n));
+}
+
+function renderDice() {
+  for (const btn of els.diceModes.children) btn.setAttribute("aria-pressed", String(btn.dataset.mode === dice.mode));
+  for (const btn of els.diceTray.children) {
+    const count = dice.pool[btn.dataset.sides] ?? 0;
+    btn.classList.toggle("picked", count > 0);
+    btn.querySelector(".die-count").textContent = count || "";
+  }
+  const text = formula(dice.pool);
+  els.diceRoll.disabled = !text;
+  els.diceRoll.textContent = text ? `Roll ${formula(dice.pool, diceModifier())}` : "Pick dice";
+}
+
+function addDie(sides, change) {
+  if (dice.rolled && change > 0) resetPool();
+  dice.rolled = false;
+  dice.pool[sides] = Math.max(0, Math.min(MAX_DICE, (dice.pool[sides] ?? 0) + change));
+  renderDice();
+}
+
+function resetPool() {
+  dice.pool = {};
+  dice.rolled = false;
+  els.diceModifier.value = "0";
+  renderDice();
+}
+
+/** Rolls, using up advantage or disadvantage if there is one d20 for it to apply to. */
+function rollAndLog(label, pool, modifier) {
+  const mode = pool[20] === 1 ? dice.mode : "normal";
+  const result = rollPool(pool, { modifier, mode });
+  if (mode !== "normal") dice.mode = "normal";
+
+  const entry = el("article", "roll");
+  const head = el("div", "roll-head");
+  head.appendChild(el("span", "roll-label", label));
+  if (mode !== "normal") head.appendChild(el("span", "roll-note", mode));
+  if (result.natural) {
+    entry.classList.add(result.natural === 20 ? "nat20" : "nat1");
+    head.appendChild(el("span", "roll-note", `natural ${result.natural}`));
+  }
+  entry.appendChild(head);
+  entry.appendChild(el("span", "roll-total", String(result.total)));
+
+  const parts = el("div", "roll-dice");
+  for (const d of result.dice) {
+    const die = el("span", `rolled-die${d.dropped ? " dropped" : ""}`);
+    die.append(el("small", "", `d${d.sides}`), ` ${d.value}`);
+    if (d.dropped) die.title = "Not counted";
+    parts.appendChild(die);
+  }
+  if (modifier) parts.appendChild(el("span", "roll-modifier", signed(modifier)));
+  entry.appendChild(parts);
+
+  els.diceLog.prepend(entry);
+  while (els.diceLog.children.length > MAX_LOG) els.diceLog.lastElementChild.remove();
+  els.diceLog.scrollTop = 0;
+  showDice(true);
+  renderDice();
+}
+
+function rollCheck(label, bonus) {
+  hideTooltip();
+  rollAndLog(label, { 20: 1 }, bonus);
+}
+
+function setupDice() {
+  els.diceOpen.prepend(svgIcon("dice-twenty-faces-twenty"));
+  els.diceOpen.addEventListener("click", () => showDice(true));
+  els.diceClose.addEventListener("click", () => showDice(false));
+  els.diceClearLog.addEventListener("click", () => els.diceLog.replaceChildren());
+  for (const [mode, name] of ROLL_MODES) {
+    const btn = el("button", "", name);
+    btn.type = "button";
+    btn.dataset.mode = mode;
+    btn.title = mode === "normal" ? "" : `Your next single d20 roll has ${mode}`;
+    btn.addEventListener("click", () => {
+      dice.mode = mode;
+      renderDice();
+    });
+    els.diceModes.appendChild(btn);
+  }
+  for (const sides of DICE) {
+    const btn = el("button", "die", `d${sides}`);
+    btn.type = "button";
+    btn.dataset.sides = sides;
+    btn.title = "Click to add one, right-click to take one away";
+    btn.appendChild(el("span", "die-count"));
+    btn.addEventListener("click", () => addDie(sides, 1));
+    btn.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      addDie(sides, -1);
+    });
+    els.diceTray.appendChild(btn);
+  }
+  els.diceModifier.addEventListener("input", renderDice);
+  els.diceReset.addEventListener("click", resetPool);
+  els.diceRoll.addEventListener("click", () => {
+    const modifier = diceModifier();
+    rollAndLog(formula(dice.pool, modifier), dice.pool, modifier);
+    dice.rolled = true;
+  });
+  renderDice();
+}
 
 // ---------------------------------------------------------------------------
 // Loading
@@ -993,4 +1155,5 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) loadParty(true);
 });
 
+setupDice();
 init();
