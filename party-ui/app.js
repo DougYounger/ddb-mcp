@@ -18,6 +18,7 @@ const els = {
   picker: document.getElementById("picker"),
   pickerSearch: document.getElementById("picker-search"),
   pickerList: document.getElementById("picker-list"),
+  rollMenu: document.getElementById("roll-menu"),
   dice: document.getElementById("dice"),
   diceOpen: document.getElementById("dice-open"),
   diceClose: document.getElementById("dice-close"),
@@ -345,9 +346,10 @@ function rollTarget(node, key, label, bonus, notes, build) {
     node.appendChild(mark);
   }
   node.dataset.tipKey = key;
-  node.dataset.tipInfo = "Click to roll.";
+  node.dataset.tipInfo = "Click to roll. Right-click to choose advantage or disadvantage.";
   node.classList.add("info-target");
   node.addEventListener("click", () => rollCheck(label, bonus, notes));
+  node.addEventListener("contextmenu", (e) => openRollMenu(e, label, rollMode(notes).mode, (mode) => rollCheck(label, bonus, notes, mode)));
   return node;
 }
 
@@ -1039,11 +1041,12 @@ function resetPool() {
 
 /**
  * Rolls and shows the result. A lone d20 gets the advantage or disadvantage
- * from `notes` and from the button picked by hand, which is then used up.
+ * from `notes` and from the button picked by hand, which is then used up. A
+ * `forced` mode, from the right-click menu, replaces both.
  */
-function rollAndLog(label, pool, modifier, notes = []) {
+function rollAndLog(label, pool, modifier, notes = [], forced = null) {
   const picked = pool[20] === 1 ? dice.mode : "normal";
-  const { mode, canceled } = rollMode(notes, picked);
+  const { mode, canceled } = forced ? { mode: forced, canceled: false } : rollMode(notes, picked);
   const result = rollPool(pool, { modifier, mode });
   if (picked !== "normal") dice.mode = "normal";
   const sources = notes.filter((n) => !n.when && n.mode === mode).map((n) => n.source).join(", ");
@@ -1077,10 +1080,58 @@ function rollAndLog(label, pool, modifier, notes = []) {
   renderDice();
 }
 
-function rollCheck(label, bonus, notes) {
+function rollCheck(label, bonus, notes, forced) {
   hideTooltip();
-  rollAndLog(label, { 20: 1 }, bonus, notes);
+  rollAndLog(label, { 20: 1 }, bonus, notes, forced);
 }
+
+/** Opens the right-click menu. `usual` is how a plain click would roll; `onPick` gets the chosen mode. */
+function openRollMenu(event, label, usual, onPick) {
+  event.preventDefault();
+  hideTooltip();
+  closePicker();
+  const opener = document.activeElement;
+  const items = ROLL_MODES.map(([mode, name]) => {
+    const item = el("button", `roll-menu-item ${mode}`);
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.append(el("span", "roll-mark", ROLL_MARKS[mode]?.[0] ?? "•"), el("span", "", name));
+    if (mode === usual && usual !== "normal") item.appendChild(el("small", "", "automatic"));
+    item.addEventListener("click", () => {
+      closeRollMenu();
+      onPick(mode);
+    });
+    return item;
+  });
+  els.rollMenu.replaceChildren(el("div", "roll-menu-title", label), ...items);
+  els.rollMenu.hidden = false;
+  const { offsetWidth: w, offsetHeight: h } = els.rollMenu;
+  els.rollMenu.style.left = `${Math.max(8, Math.min(event.clientX, window.innerWidth - w - 8))}px`;
+  els.rollMenu.style.top = `${Math.max(8, Math.min(event.clientY, window.innerHeight - h - 8))}px`;
+  els.rollMenu.onkeydown = (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step) {
+      e.preventDefault();
+      items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+    } else if (e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault();
+      closeRollMenu();
+      opener?.focus?.({ preventScroll: true });
+    }
+  };
+  items[0].focus({ preventScroll: true });
+}
+
+function closeRollMenu() {
+  els.rollMenu.hidden = true;
+}
+
+document.addEventListener("pointerdown", (e) => {
+  if (!els.rollMenu.contains(e.target)) closeRollMenu();
+});
+window.addEventListener("scroll", closeRollMenu, { passive: true });
+window.addEventListener("resize", closeRollMenu);
+els.rollMenu.addEventListener("contextmenu", (e) => e.preventDefault());
 
 function setupDice() {
   els.diceOpen.prepend(svgIcon("dice-twenty-faces-twenty"));
@@ -1113,10 +1164,15 @@ function setupDice() {
   }
   els.diceModifier.addEventListener("input", renderDice);
   els.diceReset.addEventListener("click", resetPool);
-  els.diceRoll.addEventListener("click", () => {
+  const rollThePool = (forced) => {
     const modifier = diceModifier();
-    rollAndLog(formula(dice.pool, modifier), dice.pool, modifier);
+    rollAndLog(formula(dice.pool, modifier), dice.pool, modifier, [], forced);
     dice.rolled = true;
+  };
+  els.diceRoll.addEventListener("click", () => rollThePool());
+  els.diceRoll.addEventListener("contextmenu", (e) => {
+    // Advantage only means something for a single d20.
+    if (dice.pool[20] === 1) openRollMenu(e, formula(dice.pool, diceModifier()), "normal", rollThePool);
   });
   renderDice();
 }

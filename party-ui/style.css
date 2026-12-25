@@ -973,6 +973,43 @@ body { --dice-height: min(460px, 60vh); }
 .picker-row.tone-info .icon { color: var(--info); }
 .picker-empty { padding: 10px; color: var(--parchment-dark); font-style: italic; }
 
+/* ------------------------------------------------------------------ roll menu */
+
+.roll-menu {
+  position: fixed;
+  z-index: 40;
+  min-width: 190px;
+  padding: 6px;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
+}
+
+.roll-menu-title { padding: 2px 8px 6px; font-weight: bold; font-variant: small-caps; border-bottom: 1px solid rgba(91, 69, 50, 0.35); }
+.roll-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.roll-menu-item:hover, .roll-menu-item:focus { background: rgba(91, 69, 50, 0.18); outline: none; }
+.roll-menu-item .roll-mark { width: 14px; text-align: center; }
+.roll-menu-item.advantage .roll-mark { color: #1f7a3c; }
+.roll-menu-item.disadvantage .roll-mark { color: var(--blood); }
+.roll-menu-item small { margin-left: auto; font-style: italic; color: var(--ink-soft); }
+
 /* ------------------------------------------------------------------ footer */
 
 .credits {
