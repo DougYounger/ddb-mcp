@@ -471,7 +471,10 @@ body.demo .title::after {
   margin: 14px 0 12px;
 }
 
-.chips + .chips { margin-top: -4px; }
+.section-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; margin-left: auto; cursor: default; }
+.section-bar .chips { gap: 6px; margin: 0; }
+.section-bar .chip { padding: 0 10px; font-variant: normal; letter-spacing: normal; }
+.section-bar .chip-value { font-size: 16px; }
 
 .chip {
   display: flex;

@@ -261,9 +261,10 @@ function renderCard(member) {
 /**
  * A section that folds behind a clickable title bar. `id` must be unique: each
  * section's open or closed state is remembered under it across refreshes and
- * reloads. Sections start closed unless `open` is true.
+ * reloads. Sections start closed unless `open` is true. Nodes in `bar` sit at
+ * the right of the title bar, visible either way; clicking them doesn't fold it.
  */
-function collapsible(id, title, content, { open = false } = {}) {
+function collapsible(id, title, content, { open = false, bar = [] } = {}) {
   const key = `party.section.${id}`;
   const saved = localStorage.getItem(key);
   const section = el("details", "section");
@@ -271,7 +272,14 @@ function collapsible(id, title, content, { open = false } = {}) {
   section.addEventListener("toggle", () => {
     localStorage.setItem(key, section.open ? "open" : "closed");
   });
-  section.appendChild(el("summary", "section-title", title));
+  const summary = el("summary", "section-title", title);
+  if (bar.length > 0) {
+    const extras = el("div", "section-bar");
+    extras.append(...bar);
+    extras.addEventListener("click", (e) => e.preventDefault());
+    summary.appendChild(extras);
+  }
+  section.appendChild(summary);
   const body = el("div", "section-body");
   body.appendChild(content);
   section.appendChild(body);
@@ -664,20 +672,21 @@ function renderFeatured(member) {
       text: "How far the character can move on their turn.",
     }]),
   ]));
-  for (const s of stats.spellcasting) {
+  const spellChips = stats.spellcasting.map((s) => {
     // Name the class only when there is more than one to tell apart.
     const prefix = stats.spellcasting.length > 1 ? `${s.className} ` : "";
     const pb = stats.proficiencyBonus;
     const parts = [[`${s.ability} modifier`, s.mod], ["Proficiency", pb]];
-    panel.appendChild(makeChips([
-      [`${prefix}Spell Modifier`, signed(s.mod), { text: `${s.className} spells use the ${s.ability} modifier, including for healing spells that add it.` }],
-      [`${prefix}Spell Attack`, signed(s.attack), { facts: breakdown(s.attack, parts), text: "Added to the d20 roll for spells that make an attack." }],
-      [`${prefix}Spell Save DC`, String(s.saveDc), {
+    return makeChips([
+      [`${prefix}Modifier`, signed(s.mod), { title: `${prefix}Spell Modifier`, text: `${s.className} spells use the ${s.ability} modifier, including for healing spells that add it.` }],
+      [`${prefix}Attack`, signed(s.attack), { title: `${prefix}Spell Attack`, facts: breakdown(s.attack, parts), text: "Added to the d20 roll for spells that make an attack." }],
+      [`${prefix}Save`, String(s.saveDc), {
+        title: `${prefix}Spell Save DC`,
         facts: [["Base", "8"], ...breakdown(s.saveDc - 8, parts)],
         text: "Targets must roll this number or higher on their save to resist the character's spells.",
       }],
-    ]));
-  }
+    ]);
+  });
 
   const active = activeEffects(member);
   const abilities = el("div", "abilities");
@@ -715,7 +724,7 @@ function renderFeatured(member) {
   panel.appendChild(collapsible("skills", "Skills", skills));
 
   if (member.spells?.length) {
-    panel.appendChild(collapsible("spells", "Spells", makeSpells(member)));
+    panel.appendChild(collapsible("spells", "Spells", makeSpells(member), { bar: spellChips }));
   }
   if (member.features?.length) {
     panel.appendChild(collapsible("features", "Features & Traits", makeFeatures(member)));
