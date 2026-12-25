@@ -226,6 +226,7 @@ function actionButton(label, title, onClick) {
   const btn = el("button", "card-action", label);
   btn.type = "button";
   btn.title = title;
+  btn.setAttribute("aria-label", title);
   btn.addEventListener("click", onClick);
   return btn;
 }
@@ -714,11 +715,13 @@ function renderFeatured(member) {
   // Name on the left; class over race on the right, both within the name's height.
   const plate = el("div", "plate");
   const actions = el("div", "card-actions");
-  actions.appendChild(actionButton("Back to column", `Put ${member.name} back in the column`, () => setFeatured(null)));
+  // An arrow toward the column, floating in the card's left margin.
+  actions.appendChild(actionButton("◀\uFE0E", `Put ${member.name} back in the column`, () => setFeatured(null)));
+  panel.appendChild(actions);
   const about = el("div", "about");
   if (member.classes) about.appendChild(el("span", "", member.classes));
   if (member.race) about.appendChild(el("span", "race", member.race));
-  plate.append(sheetLink(member), el("h2", "name", member.name), actions, about);
+  plate.append(sheetLink(member), el("h2", "name", member.name), about);
   panel.appendChild(plate);
 
   const top = el("div", "featured-top");
