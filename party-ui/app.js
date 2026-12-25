@@ -1,5 +1,5 @@
 import { DICE, effectNotes, formula, optionText, rollMode, rollOption, rollPool } from "/dice.js";
-import { ICONS } from "/icons.js";
+import { DND_AMPERSAND, ICONS } from "/icons.js";
 
 const AUTO_REFRESH_MS = 60_000;
 
@@ -74,13 +74,17 @@ function showMessage(text) {
 // Rendering helpers
 
 function svgIcon(name, className = "icon") {
+  return svgPath(ICONS[name] || "", 512, className);
+}
+
+function svgPath(d, size, className) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 512 512");
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
   svg.setAttribute("class", className);
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", ICONS[name] || "");
+  path.setAttribute("d", d);
   path.setAttribute("fill", "currentColor");
   svg.appendChild(path);
   return svg;
@@ -232,6 +236,19 @@ function makePlate(member) {
   plate.appendChild(el("h2", "name", member.name));
   if (member.race) plate.appendChild(el("span", "sub", member.race));
   return plate;
+}
+
+/** Opens the character's sheet on D&D Beyond in a new tab. */
+function sheetLink(member) {
+  const link = el("a", "sheet-link");
+  // Demo characters aren't on D&D Beyond, so their link goes to the list of your own.
+  link.href = `https://www.dndbeyond.com/characters${state.catalog.demo ? "" : `/${member.id}`}`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.title = "Open the character sheet on D&D Beyond";
+  link.setAttribute("aria-label", `${member.name} on D&D Beyond`);
+  link.appendChild(svgPath(DND_AMPERSAND, 24, "icon"));
+  return link;
 }
 
 function renderCard(member) {
@@ -697,7 +714,9 @@ function renderFeatured(member) {
   const actions = el("div", "card-actions");
   actions.appendChild(actionButton("Back to column", `Put ${member.name} back in the column`, () => setFeatured(null)));
   panel.appendChild(actions);
-  panel.appendChild(makePlate(member));
+  const plate = makePlate(member);
+  plate.prepend(sheetLink(member));
+  panel.appendChild(plate);
 
   const top = el("div", "featured-top");
   const portrait = makePortrait(member);

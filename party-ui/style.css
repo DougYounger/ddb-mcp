@@ -419,6 +419,9 @@ body.demo .title::after {
 .featured { padding: 12px 20px 20px; max-width: 860px; }
 .featured .name { font-size: 30px; }
 .featured .sub { font-size: 16px; }
+.sheet-link { align-self: center; display: flex; color: var(--blood); border-radius: 4px; }
+.sheet-link .icon { width: 28px; height: 28px; transition: transform 0.15s; }
+.sheet-link:hover .icon { transform: scale(1.12); }
 
 .featured-top {
   display: grid;
