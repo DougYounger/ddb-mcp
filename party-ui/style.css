@@ -423,13 +423,19 @@ body.demo .title::after {
 .featured-top {
   display: grid;
   grid-template-columns: 300px 56px minmax(0, 1fr);
-  /* Two halves of the 300px portrait. The top one grows if effects wrap a lot. */
-  grid-template-rows: minmax(144px, auto) 144px;
-  gap: 12px;
+  /* Numbers, lamps and effects, abilities: together the height of the 300px
+     portrait. The middle one grows if effects wrap a lot. */
+  grid-template-rows: minmax(34px, auto) minmax(144px, auto) 102px;
+  gap: 10px 12px;
   align-items: stretch;
 }
 
-.featured-top .portrait { grid-row: 1 / 3; align-self: start; }
+/* No stats to show: just the lamps and effects, as tall as the portrait. */
+.featured-top:not(:has(.abilities)) { grid-template-rows: 300px 0 0; row-gap: 0; }
+
+.featured-top .portrait { grid-row: 1 / 4; align-self: start; }
+.featured-top .chips { grid-column: 2 / -1; align-items: center; margin: 0; }
+.featured-top + .section { margin-top: 16px; }
 .featured-top .abilities { grid-column: 2 / -1; }
 
 .featured .portrait { width: 300px; }
@@ -500,7 +506,7 @@ body.demo .title::after {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 8px 1px 6px;
+  padding: 3px 1px 2px;
   border: 2px solid #5b4532;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.3);
@@ -508,15 +514,16 @@ body.demo .title::after {
 }
 
 .ability-check, .ability-save { background: none; border: none; border-radius: 6px; }
-.ability-check { display: flex; flex-direction: column; align-items: center; padding: 2px 6px; }
-.ability-abbr { font-size: 13px; letter-spacing: 0.15em; color: var(--ink-soft); }
-.ability-mod { font-size: 30px; line-height: 1.1; font-weight: bold; }
+.ability-check { display: flex; flex-direction: column; align-items: center; padding: 0 6px 1px; }
+.ability-abbr { font-size: 12px; line-height: 1.2; letter-spacing: 0.15em; color: var(--ink-soft); }
+.ability-mod { font-size: 25px; line-height: 1.05; font-weight: bold; }
 
 .ability-score {
   min-width: 36px;
   margin-top: 2px;
   padding: 0 6px;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.2;
   text-align: center;
   border: 1px solid #5b4532;
   border-radius: 999px;
@@ -527,8 +534,8 @@ body.demo .title::after {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 4px;
-  padding: 2px;
+  margin-top: 1px;
+  padding: 1px 2px;
   font-size: 12px;
   white-space: nowrap;
   color: var(--ink-soft);

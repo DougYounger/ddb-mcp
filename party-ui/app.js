@@ -652,15 +652,15 @@ function renderFeatured(member) {
   panel.appendChild(makePlate(member));
 
   const top = el("div", "featured-top");
-  top.appendChild(makePortrait(member));
-  top.appendChild(makeLamps(member));
-  top.appendChild(makeEffects(member));
+  const portrait = makePortrait(member);
+  top.append(portrait, makeLamps(member), makeEffects(member));
   panel.appendChild(top);
 
   const stats = member.stats;
   if (!stats) return panel;
 
-  panel.appendChild(makeChips([
+  // Beside the portrait, above the lamps and effects.
+  portrait.after(makeChips([
     ["AC", String(stats.ac), { title: "Armor Class", text: "An attack hits when its total equals or beats this number. Includes equipped armor, shield and magic items, but not effects added on this page." }],
     ["Initiative", signed(stats.initiative), {
       facts: breakdown(stats.initiative, [["DEX modifier", stats.abilities[1].mod]]),
@@ -706,7 +706,7 @@ function renderFeatured(member) {
     box.appendChild(save);
     abilities.appendChild(box);
   }
-  // Under the lamps and effects, filling the lower half of the portrait's height.
+  // Under the lamps and effects, down to the portrait's bottom edge.
   top.appendChild(abilities);
 
   const skills = el("div", "skills");
