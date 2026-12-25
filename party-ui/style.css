@@ -759,6 +759,8 @@ body.demo .title::after {
 }
 
 .tooltip strong { font-variant: small-caps; font-size: 16px; }
+.tooltip .tip-subtitle { font-style: italic; }
+.tooltip .info-facts { gap: 2px 10px; margin: 2px 0; padding: 6px 0; font-size: 13px; }
 .tooltip em { color: var(--ink-soft); font-size: 12px; }
 
 /* ------------------------------------------------------------------ picker */

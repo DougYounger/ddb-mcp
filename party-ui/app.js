@@ -314,6 +314,15 @@ function safeHtml(html) {
   return out;
 }
 
+/** Label and value pairs, leaving out empty values. Gives nothing when all are empty. */
+function makeFacts(facts) {
+  const shown = facts.filter(([, value]) => value);
+  if (shown.length === 0) return [];
+  const list = el("dl", "info-facts");
+  for (const [label, value] of shown) list.append(el("dt", "", label), el("dd", "", value));
+  return [list];
+}
+
 function renderInfo() {
   const build = infoEntries.get(state.infoKey);
   if (!build) state.infoKey = null;
@@ -344,12 +353,7 @@ function renderInfo() {
   panel.appendChild(close);
   panel.appendChild(el("h2", "info-title", title));
   if (subtitle) panel.appendChild(el("p", "info-subtitle", subtitle));
-  const shown = facts.filter(([, value]) => value);
-  if (shown.length) {
-    const list = el("dl", "info-facts");
-    for (const [label, value] of shown) list.append(el("dt", "", label), el("dd", "", value));
-    panel.appendChild(list);
-  }
+  panel.append(...makeFacts(facts));
   if (html) panel.appendChild(safeHtml(html));
   if (text) panel.appendChild(el("p", "info-body", text));
   els.info.replaceChildren(panel);
@@ -504,17 +508,9 @@ function makeSpells(member) {
       const item = el("button", `spell${spell.alwaysPrepared ? " always" : ""}`, spell.name);
       item.type = "button";
       infoTarget(item, `spell:${spell.name}`, () => spellInfo(spell, level, member));
-      const notes = [];
-      if (spell.alwaysPrepared) notes.push("Always prepared");
-      if (spell.concentration) {
-        item.appendChild(el("abbr", "spell-tag", "C"));
-        notes.push("Concentration");
-      }
-      if (spell.ritual) {
-        item.appendChild(el("abbr", "spell-tag", "R"));
-        notes.push("Ritual");
-      }
-      if (notes.length) item.title = notes.join(", ");
+      item.dataset.tipInfo = "Click for the full description.";
+      if (spell.concentration) item.appendChild(el("abbr", "spell-tag", "C"));
+      if (spell.ritual) item.appendChild(el("abbr", "spell-tag", "R"));
       names.appendChild(item);
     }
     if (spells.length === 0) names.appendChild(el("span", "spells-none", "Nothing prepared"));
@@ -889,16 +885,26 @@ function hideTooltip() {
   els.tooltip.hidden = true;
 }
 
-document.addEventListener("mouseover", (e) => {
-  const target = e.target.closest?.("[data-tip]");
-  if (!target) return hideTooltip();
+/** Icons (data-tip) show their reminder. Info targets with data-tip-info show their title and facts. */
+function tooltipContent(target) {
+  if (target.dataset.tipInfo !== undefined) {
+    const build = infoEntries.get(target.dataset.info);
+    if (!build) return null;
+    const { title, subtitle, facts = [] } = build();
+    return [el("strong", "", title), el("span", "tip-subtitle", subtitle), ...makeFacts(facts), el("em", "", target.dataset.tipInfo)];
+  }
   const def = state.byId.get(target.dataset.tip);
-  if (!def) return hideTooltip();
-  els.tooltip.replaceChildren(
-    el("strong", "", target.getAttribute("aria-label") || def.name),
-    el("span", "", def.blurb),
-  );
-  if (target.dataset.tipExtra) els.tooltip.appendChild(el("em", "", target.dataset.tipExtra));
+  if (!def) return null;
+  const content = [el("strong", "", target.getAttribute("aria-label") || def.name), el("span", "", def.blurb)];
+  if (target.dataset.tipExtra) content.push(el("em", "", target.dataset.tipExtra));
+  return content;
+}
+
+document.addEventListener("mouseover", (e) => {
+  const target = e.target.closest?.("[data-tip], [data-tip-info]");
+  const content = target && tooltipContent(target);
+  if (!content) return hideTooltip();
+  els.tooltip.replaceChildren(...content);
   els.tooltip.hidden = false;
   const r = target.getBoundingClientRect();
   const w = els.tooltip.offsetWidth;
