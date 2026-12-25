@@ -32,6 +32,8 @@ const els = {
 };
 
 const state = {
+  /** The slot each lasting spell was last cast with, by character and spell. Forgotten on reload. */
+  lastCast: new Map(),
   catalog: null,
   byId: new Map(),
   campaignId: null,
@@ -1246,6 +1248,9 @@ function choiceRow(title, name, type, entries) {
  * choice starting on the lowest one left. Below them are buttons that cast right
  * away: Normal, Advantage and Disadvantage for a spell attack, otherwise the
  * spell's dice when there are several (Toll the Dead), otherwise just Cast.
+ *
+ * A spell that lasts (Spiritual Weapon) gets a Cast button of its own that only
+ * spends the slot. The other buttons then roll for free, as often as needed.
  */
 function openCastMenu(event, member, spell, spellLevel) {
   event.preventDefault();
@@ -1262,17 +1267,26 @@ function openCastMenu(event, member, spell, spellLevel) {
   const { rolls: baseRolls } = cast.levels[cast.baseLevel];
   const optionRoll = isAttack ? -1 : baseRolls.findIndex((roll) => roll.choices.length > 1);
 
+  // Start on the level a lasting spell was cast at, so its later rolls use the right dice.
+  const castKey = `${member.id}:${spell.name}`;
+  const lastLabel = cast.lasts ? state.lastCast.get(castKey) : undefined;
+  const lastWay = ways.findIndex((w) => w.label === lastLabel);
+  let justCast = false;
+
   const form = el("form", "cast-form");
   const picked = (name) => [...form.querySelectorAll(`[name="${name}"]:checked`)].map((input) => Number(input.value));
   const chosenWay = () => ways[picked("way")[0] ?? 0];
 
+  const wayText = (way) => [way.label, leftText(way)].filter(Boolean).join(", ");
+  let onlyWay = null;
   if (ways.length > 1) {
-    const first = ways.findIndex((w) => w.left > 0);
-    form.appendChild(choiceRow("Use", "way", "radio", ways.map((w, i) => ({
-      value: i, label: w.label, note: leftText(w), disabled: w.left <= 0, checked: i === first,
+    const first = Math.max(0, lastWay >= 0 ? lastWay : ways.findIndex((w) => w.left > 0));
+    // A lasting spell can still roll at a level with no slots left, since the slot may have gone on casting it.
+    form.appendChild(choiceRow(cast.lasts ? "Level" : "Use", "way", "radio", ways.map((w, i) => ({
+      value: i, label: w.label, note: leftText(w), disabled: w.left <= 0 && !cast.lasts, checked: i === first,
     }))));
   } else if (ways.length === 1) {
-    form.appendChild(el("p", "cast-note", [ways[0].label, leftText(ways[0])].filter(Boolean).join(", ")));
+    onlyWay = form.appendChild(el("p", "cast-note", wayText(ways[0])));
   }
   baseRolls.forEach((roll, r) => {
     const title = ROLL_KINDS[roll.kind];
@@ -1301,11 +1315,12 @@ function openCastMenu(event, member, spell, spellLevel) {
     ],
   }));
 
-  const castNow = async (choice, mode) => {
+  /** `part` is "cast" to only cast a lasting spell, "roll" to only roll for it, or "both". */
+  const castNow = async (choice, mode, part = "both") => {
     if (state.casting) return;
     const way = chosenWay();
     const chosen = chosenRolls(choice);
-    if (way?.target) {
+    if (way?.target && part !== "roll") {
       if (state.unsaved.size > 0) {
         problem.textContent = "Still saving your last change. Try again in a moment.";
         return;
@@ -1320,9 +1335,27 @@ function openCastMenu(event, member, spell, spellLevel) {
         return;
       }
     }
-    const { attacks } = cast.levels[way?.level ?? cast.baseLevel];
-    logCast(spell, spellLevel === 0 ? "cantrip" : (way?.label ?? "at will"), { attacks, chosen, notes, mode });
-    closeRollMenu();
+    const how = spellLevel === 0 ? "cantrip" : (way?.label ?? "at will");
+    if (part === "cast") {
+      logCast(spell, `cast, ${how}`, { attacks: 0, chosen: [], notes, mode });
+      if (way) state.lastCast.set(castKey, way.label);
+      // Stays open for a first attack or damage roll, at the level just cast.
+      justCast = true;
+      if (way) way.left -= 1;
+      for (const input of form.querySelectorAll('[name="way"]')) {
+        input.disabled = true;
+        const note = input.checked && input.parentElement.querySelector("small");
+        if (note) note.textContent = leftText(way);
+      }
+      if (onlyWay) onlyWay.textContent = wayText(way);
+      drawButtons();
+      focusUsual();
+    } else {
+      const { attacks } = cast.levels[way?.level ?? cast.baseLevel];
+      logCast(spell, part === "roll" ? `no slot used${way ? `, ${SLOT_NAMES[way.level]} level` : ""}` : how, { attacks, chosen, notes, mode });
+      closeRollMenu();
+      if (part === "roll") return;
+    }
     const current = state.members.find((m) => m.id === member.id);
     // Replaces any spell concentrated on before, since only one can be held.
     if (spell.concentration && current) change(current, { action: "concentrate", spell: spell.name });
@@ -1331,17 +1364,26 @@ function openCastMenu(event, member, spell, spellLevel) {
   // Redrawn when a choice above changes, since those decide the dice.
   function drawButtons() {
     const way = chosenWay();
-    const available = way ? way.left > 0 : !cast.usesSlot;
+    const canCast = way ? way.left > 0 : !cast.usesSlot;
+    // A lasting spell's rolls are always free.
+    const part = cast.lasts ? "roll" : "both";
     const diceText = (choice) => chosenRolls(choice).flatMap((roll) => roll.options.map(optionText)).join(", ");
-    const button = (label, note, choice, mode) => {
+    const button = (label, note, choice, mode, does = part) => {
       const node = el("button", "cast-go");
       node.type = "button";
-      node.disabled = !available;
+      node.disabled = does === "roll" ? false : !canCast || justCast;
       node.appendChild(el("span", "", label));
       if (note) node.appendChild(el("small", "", note));
-      node.addEventListener("click", () => castNow(choice, mode));
+      node.addEventListener("click", () => castNow(choice, mode, does));
       return node;
     };
+    const castFirst = [];
+    if (cast.lasts) {
+      const node = button(justCast ? "Cast ✓" : "Cast", way?.target ? (justCast ? "slot used" : "uses the slot") : "", 0, null, "cast");
+      if (way?.target?.kind === "feature") node.lastChild.textContent = justCast ? "free use spent" : "spends the free use";
+      node.classList.add("cast-only");
+      castFirst.push(node, el("p", "cast-hint", isAttack ? "Attack, no slot used" : "Roll damage, no slot used"));
+    }
     if (isAttack) {
       const damage = diceText(0);
       // [Attack] [▲] [▼]: a plain attack, then the marks used on skills for the other two.
@@ -1359,14 +1401,15 @@ function openCastMenu(event, member, spell, spellLevel) {
         attackRow.appendChild(node);
       }
       buttons.replaceChildren(
+        ...castFirst,
         el("p", "", `${signed(cast.attack)} to hit${damage ? `, ${damage}` : ""}`),
         attackRow,
       );
     } else if (optionRoll >= 0) {
       const { choices } = cast.levels[way?.level ?? cast.baseLevel].rolls[optionRoll];
-      buttons.replaceChildren(el("p", "cast-hint", "Click to cast"), ...choices.map((c, i) => button(c.label, optionText(c), i, null)));
+      buttons.replaceChildren(...(cast.lasts ? castFirst : [el("p", "cast-hint", "Click to cast")]), ...choices.map((c, i) => button(c.label, optionText(c), i, null)));
     } else {
-      buttons.replaceChildren(button("Cast", diceText(0), 0, null));
+      buttons.replaceChildren(...castFirst, button(cast.lasts ? "Damage" : "Cast", diceText(0), 0, null));
     }
   }
   drawButtons();
@@ -1380,8 +1423,15 @@ function openCastMenu(event, member, spell, spellLevel) {
     opener?.focus?.({ preventScroll: true });
   };
   // Enter casts the usual way, so an automatic advantage or disadvantage gets the focus.
-  const goButtons = [...buttons.querySelectorAll(".cast-go:enabled")];
-  goButtons[isAttack ? ROLL_MODES.findIndex(([mode]) => mode === usual) : 0]?.focus({ preventScroll: true });
+  // A lasting spell starts on Cast until it has been cast.
+  const castOnly = buttons.querySelector(".cast-only:enabled");
+  if (castOnly && lastWay < 0) castOnly.focus({ preventScroll: true });
+  else focusUsual();
+
+  function focusUsual() {
+    const goButtons = [...buttons.querySelectorAll(".cast-go:enabled:not(.cast-only)")];
+    goButtons[isAttack ? ROLL_MODES.findIndex(([mode]) => mode === usual) : 0]?.focus({ preventScroll: true });
+  }
 }
 
 /** Spends a slot or free use on the D&D Beyond sheet, then shows the new count. */
@@ -1511,7 +1561,7 @@ function logCast(spell, how, { attacks, chosen, notes, mode }) {
       }
     }
   }
-  if (attack !== null) dice.mode = "normal";
+  if (attack !== null && attacks > 0) dice.mode = "normal";
   addToLog(entry);
 }
 

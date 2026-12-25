@@ -43,6 +43,17 @@ describe("spellCast", () => {
     expect(spellCast(weapon, { className: "Cleric" }, [2], caster)).toMatchObject({ attack: 7, saveDc: null });
   });
 
+  it("tells spells that last and roll damage later from the rest", () => {
+    const lasts = (level: number, durationType: string, durationInterval: number, durationUnit: string | null, modifiers = [dmg("Force", "1d8")]) =>
+      spellCast(def(level, modifiers, { duration: { durationType, durationInterval, durationUnit } }), {}, [level], caster).lasts;
+    expect(lasts(2, "Time", 1, "Minute")).toBe(true); // Spiritual Weapon
+    expect(lasts(3, "Concentration", 10, "Minute")).toBe(true); // Spirit Guardians
+    expect(lasts(1, "Time", 1, "Round")).toBe(false); // Guiding Bolt
+    expect(lasts(3, "Instantaneous", 0, null)).toBe(false); // Fireball
+    expect(lasts(0, "Time", 10, "Minute")).toBe(false); // Produce Flame
+    expect(lasts(1, "Concentration", 1, "Minute", [])).toBe(false); // Bless
+  });
+
   it("lets alignment pick Spirit Guardians' damage, upcasting both", () => {
     const guardians = def(3, [
       dmg("Radiant", "3d8", up([1, "1d8"]), { restriction: "Good or Neutral Alignment" }),

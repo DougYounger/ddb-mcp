@@ -82,16 +82,18 @@ function demoRoll(type: string, die: ReturnType<typeof d>, add: ReturnType<typeo
   };
 }
 
+const DEMO_MINUTES = { durationInterval: 1, durationUnit: "Minute", durationType: "Time" };
+
 const DEMO_ROLLS: Record<string, Partial<CastDefinition>> = {
   "Cure Wounds": { modifiers: [demoRoll("Healing", d(1, 8), d(1, 8), { plusMod: true })] },
   "Guiding Bolt": { requiresAttackRoll: true, modifiers: [demoRoll("Radiant", d(4, 6), d(1, 6))] },
   "Healing Word": { modifiers: [demoRoll("Healing", d(1, 4), d(1, 4), { plusMod: true })] },
   "Sacred Flame": { requiresSavingThrow: true, scaleType: "characterlevel", modifiers: [demoRoll("Radiant", d(1, 8), d(2, 8), { every: 5 })] },
-  "Spirit Guardians": { requiresSavingThrow: true, modifiers: [
+  "Spirit Guardians": { requiresSavingThrow: true, duration: DEMO_MINUTES, modifiers: [
     demoRoll("Radiant", d(3, 8), d(1, 8), { when: "Good or Neutral Alignment" }),
     demoRoll("Necrotic", d(3, 8), d(1, 8), { when: "Evil Alignment" }),
   ] },
-  "Spiritual Weapon": { requiresAttackRoll: true, modifiers: [demoRoll("Force", d(1, 8), d(1, 8), { every: 2, plusMod: true })] },
+  "Spiritual Weapon": { requiresAttackRoll: true, duration: DEMO_MINUTES, modifiers: [demoRoll("Force", d(1, 8), d(1, 8), { every: 2, plusMod: true })] },
   "Toll the Dead": { requiresSavingThrow: true, scaleType: "characterlevel", modifiers: [
     demoRoll("Necrotic", d(1, 8), d(2, 8), { every: 5, when: "The die type becomes a d12 if the target is missing any of its hit points." }),
   ] },

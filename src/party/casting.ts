@@ -45,6 +45,8 @@ export interface SpellCast {
   weaponAttack: boolean;
   saveDc: number | null;
   usesSlot: boolean;
+  /** Stays around after casting and rolls damage later, such as Spiritual Weapon. Casting and rolling are separate. */
+  lasts: boolean;
   /** Level it is cast at without a slot. */
   baseLevel: number;
   /** Free castings that come back on a rest, as counted on the sheet. */
@@ -286,6 +288,13 @@ function rollsAtLevel(def: CastDefinition, level: number, caster: Caster, mod: n
   return { attacks, rolls };
 }
 
+/** Whether a spell that isn't a cantrip lasts past the next round and has damage to roll. */
+function lastsWithDamage(def: CastDefinition): boolean {
+  if (def.level === 0 || !def.duration || !(def.modifiers ?? []).some((m) => kindOf(m) === "damage")) return false;
+  const { durationType, durationInterval, durationUnit } = def.duration;
+  return durationType !== "Instantaneous" && !(durationUnit === "Round" && durationInterval === 1);
+}
+
 /** Where a spell comes from decides which ability and bonuses it uses. */
 export interface CastSource {
   className?: string | null;
@@ -311,6 +320,7 @@ export function spellCast(
   const levels = def.level === 0 ? [0] : [...new Set(castLevels)];
   return {
     attack: def.requiresAttackRoll && !def.asPartOfWeaponAttack ? (stat?.attack ?? null) : null,
+    lasts: lastsWithDamage(def),
     weaponAttack: Boolean(def.asPartOfWeaponAttack),
     saveDc: def.requiresSavingThrow ? (stat?.saveDc ?? null) : null,
     levels: Object.fromEntries(levels.map((level) => [level, rollsAtLevel(def, level, caster, mod, cantripDamage)])),

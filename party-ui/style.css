@@ -1063,6 +1063,7 @@ body { --dice-height: min(460px, 60vh); }
   cursor: pointer;
 }
 .cast-go small { flex: none; margin-left: auto; font-weight: normal; }
+.cast-only { margin-bottom: 4px; background: #2f5d8a; border-color: #1c3a57; }
 .attack-row { display: flex; gap: 6px; }
 .attack-row .cast-go:first-child { flex: 1; justify-content: center; }
 .hp-amount { width: 100%; padding: 6px 10px; font: inherit; font-size: 22px; font-weight: bold; text-align: center; color: var(--ink); background: rgba(255, 255, 255, 0.45); border: 1px solid rgba(91, 69, 50, 0.5); border-radius: 6px; }
