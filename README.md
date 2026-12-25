@@ -156,9 +156,10 @@ A local web page for the table: pick a campaign and every character shows on its
 npm run build
 npm run party            # uses the login from `npm run setup`
 npm run party -- --demo  # made-up party, no login needed
+npm run party -- --lan   # also reachable from a tablet or phone on the same Wi-Fi
 ```
 
-Then open http://localhost:4747. The page only listens on this computer and refreshes from D&D Beyond every minute (or use the ↻ button).
+Then open http://localhost:4747. The page only listens on this computer, unless you start it with `--lan`, and refreshes from D&D Beyond every minute (or use the ↻ button).
 
 - **Layout:** cards stack in a column on the left. Each has the name across the top, then the portrait, a column of the three lamps, and an area for effects and conditions.
 - **Portraits show how hurt each character is.** No text or numbers, only the picture: Full HP looks clean, a hit adds scratches, half or below (bloodied) adds blood, a quarter or below adds cracks and a pulsing red edge, and 0 HP turns the portrait grey and tilted.
@@ -172,6 +173,19 @@ Then open http://localhost:4747. The page only listens on this computer and refr
 - **Hide a character** (an absent player, a retired PC): hover the card and click **Hide**. Hidden characters are listed in the **Hidden** menu in the header; pick one there to bring it back. Hidden characters' sheets aren't fetched.
 - Lamps, effects and hidden characters are saved in `~/.dndbeyond-mcp/party/state.json`. **Clear effects** in the header (click twice) wipes the lamps and effects for the campaign; hidden characters stay hidden.
 - Players' sheets must be readable by your account. A sheet that isn't shows a note on its card.
+
+### On a tablet or phone
+
+1. On the computer, run `npm run party -- --lan`. If Windows asks about the firewall, allow Node.js on **private** networks.
+2. On the tablet, on the same Wi-Fi, open the address it prints, such as `http://192.168.1.20:4747/?code=...`. The tablet remembers the code, so next time `http://192.168.1.20:4747` is enough. In Chrome, **⋮ > Add to Home screen** makes an icon for it.
+
+The computer has to stay on with the display running. On a touch screen, press and hold does what a right-click does. Anyone with the code can change hit points, spell slots and uses on your D&D Beyond sheets, so share it only with people you trust with that, and use it only on your own Wi-Fi: the connection isn't encrypted. To change the code, delete `~/.dndbeyond-mcp/party/access-code.txt` and restart.
+
+#### Away from home
+
+Use [Tailscale](https://tailscale.com), a private network between your own devices that is free for personal use. Install it on the computer and the tablet and sign in to the same account on both. Then `npm run party -- --lan` also prints a `100.x.x.x` address that works from anywhere, over an encrypted connection.
+
+Don't forward a port on your router to this page. It would put a page that can edit your sheets on the open internet, without encryption.
 
 Icons are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite, Felbrigg, Zeromancer, Skoll and sbed, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The D&D ampersand is from [Simple Icons](https://simpleicons.org) and is a trademark of Wizards of the Coast.
 

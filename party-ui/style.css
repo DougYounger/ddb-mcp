@@ -1094,6 +1094,37 @@ body { --dice-height: min(460px, 60vh); }
 .cast-go:hover:enabled, .cast-go:focus-visible { filter: brightness(1.25); }
 .cast-go:disabled { opacity: 0.45; cursor: default; }
 
+/* ------------------------------------------------------------------ tablets */
+
+/* Touch screens can't hover, so what hovering reveals is always there. */
+@media (hover: none) {
+  .controls, .card-actions, .fx.add { opacity: 1; }
+  .fx.lamp:not(.lit) { color: rgba(239, 226, 196, 0.35); }
+  /* In the corner of the effects box, clear of the name and race. */
+  .party .card-actions { top: auto; bottom: 20px; right: 18px; gap: 4px; }
+  .party .card-action { padding: 4px 6px; font-size: 11px; letter-spacing: 0.04em; }
+  .card, .dice { user-select: none; }
+  .pip { width: 24px; height: 24px; }
+  .dice-log:empty::before { content: "Pick dice below, tap a skill, ability or save, or press and hold a spell to cast it."; }
+}
+
+/* Landscape tablets: a narrower column leaves the sheet its full layout. */
+@media (min-width: 1101px) and (max-width: 1400px) {
+  .party { width: 400px; padding: 20px; }
+  .party .card-body { grid-template-columns: 132px 44px 1fr; }
+  .party .portrait { width: 132px; }
+  .featured-area { padding: 20px 20px 20px 0; }
+}
+
+/* Portrait tablets: the sheet on top, the party in a grid below it. */
+@media (max-width: 1100px) {
+  .layout { flex-direction: column; align-items: stretch; gap: 0; }
+  .featured-area { position: static; order: -1; flex: none; padding: 20px 20px 0; }
+  .featured { max-width: none; }
+  .featured-empty { margin: 16px auto 0; }
+  .party { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); width: auto; padding: 24px 20px; }
+}
+
 /* ------------------------------------------------------------------ footer */
 
 .credits {

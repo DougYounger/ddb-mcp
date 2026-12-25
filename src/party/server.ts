@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { accessCookie, codeMatches, codePage, hasAccessCookie, isThisComputer } from "./access.js";
 import { CATALOG } from "./effects.js";
 import type { HpState } from "./model.js";
 import { NotOnSheetError, type PartySource } from "./source.js";
@@ -17,6 +18,8 @@ export interface PartyServerOptions {
   portraitDir: string;
   /** Shown in the page header so it's obvious when the demo data is up. */
   demo?: boolean;
+  /** When set, other devices must enter this once. This computer never has to. */
+  accessCode?: string;
 }
 
 const UI_FILES: Record<string, string> = {
@@ -96,6 +99,26 @@ export function createPartyServer(options: PartyServerOptions): Server {
     const url = new URL(req.url ?? "/", "http://localhost");
     const path = url.pathname;
     const method = req.method ?? "GET";
+
+    const { accessCode } = options;
+    if (accessCode && !isThisComputer(req)) {
+      const given = method === "GET" && path === "/" ? url.searchParams.get("code") : null;
+      if (codeMatches(given, accessCode)) {
+        // Drops the code from the address bar.
+        res.writeHead(302, { Location: "/", "Set-Cookie": accessCookie(accessCode), "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      if (!hasAccessCookie(req, accessCode)) {
+        if (path !== "/") {
+          sendJson(res, 401, { error: "Reload this page and enter the access code." });
+          return;
+        }
+        res.writeHead(401, { "Content-Type": MIME[".html"], "Cache-Control": "no-store" });
+        res.end(codePage(given !== null));
+        return;
+      }
+    }
 
     if (method === "GET" && UI_FILES[path]) {
       const file = UI_FILES[path];

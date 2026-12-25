@@ -1,6 +1,8 @@
 import { DICE, effectNotes, formula, optionText, rollMode, rollOption, rollPool } from "/dice.js";
 import { DND_AMPERSAND, ICONS } from "/icons.js";
 
+/** True on tablets and phones, where nothing hovers and press-and-hold is the right-click. */
+const TOUCH = window.matchMedia("(hover: none)").matches;
 const AUTO_REFRESH_MS = 60_000;
 
 const els = {
@@ -835,7 +837,7 @@ function render() {
   els.party.replaceChildren(...state.members.filter((m) => !m.hidden && m !== featured).map(renderCard));
   infoEntries.clear();
   els.featured.replaceChildren(
-    featured ? renderFeatured(featured) : el("p", "featured-empty", "Hover over a card and click Feature to show that character here."),
+    featured ? renderFeatured(featured) : el("p", "featured-empty", TOUCH ? "Tap Feature on a card to show that character here." : "Hover over a card and click Feature to show that character here."),
   );
   renderInfo();
   if (state.members.length === 0 && state.campaignId && !state.loading) {
@@ -1055,6 +1057,8 @@ function hideTooltip() {
 /** Icons (data-tip) show their reminder. Info targets with data-tip-info show their title and facts. */
 function tooltipContent(target) {
   if (target.dataset.tipInfo !== undefined) {
+    // A tap already opens the details or rolls, so a popup would only be in the way.
+    if (TOUCH) return null;
     const build = infoEntries.get(target.dataset.tipKey ?? target.dataset.info);
     if (!build) return null;
     const { title, subtitle, facts = [], text, badges } = build();
@@ -1249,8 +1253,49 @@ function closeRollMenu() {
 document.addEventListener("pointerdown", (e) => {
   if (!els.rollMenu.contains(e.target)) closeRollMenu();
 });
-window.addEventListener("scroll", closeRollMenu, { passive: true });
-window.addEventListener("resize", closeRollMenu);
+// Press and hold opens the right-click menu. Most tablet browsers do this
+// themselves; where one doesn't, this does it a moment later.
+const HOLD_MS = 600;
+let hold = null;
+const endHold = () => {
+  clearTimeout(hold?.timer);
+  hold = null;
+};
+document.addEventListener("pointerdown", (e) => {
+  endHold();
+  if (e.pointerType !== "touch") return;
+  const { target, clientX, clientY } = e;
+  hold = { clientX, clientY };
+  hold.timer = setTimeout(() => {
+    endHold();
+    const opened = !target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }));
+    if (!opened) return;
+    // Lifting the finger would otherwise count as a tap as well, and take the focus from the menu.
+    const swallow = (tap) => {
+      tap.preventDefault();
+      tap.stopPropagation();
+    };
+    const types = ["mousedown", "click"];
+    for (const type of types) document.addEventListener(type, swallow, { capture: true });
+    document.addEventListener("pointerdown", () => {
+      for (const type of types) document.removeEventListener(type, swallow, { capture: true });
+    }, { capture: true, once: true });
+  }, HOLD_MS);
+});
+document.addEventListener("pointermove", (e) => {
+  if (hold && Math.hypot(e.clientX - hold.clientX, e.clientY - hold.clientY) > 10) endHold();
+});
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, endHold);
+document.addEventListener("contextmenu", (e) => {
+  if (e.isTrusted) endHold();
+}, { capture: true });
+
+// A tablet's keyboard scrolls and resizes the page while a number is being typed in the menu.
+const pageMoved = () => {
+  if (!els.rollMenu.querySelector("input[type=number]")) closeRollMenu();
+};
+window.addEventListener("scroll", pageMoved, { passive: true });
+window.addEventListener("resize", pageMoved);
 els.rollMenu.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // ---------------------------------------------------------------------------
