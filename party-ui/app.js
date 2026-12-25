@@ -711,11 +711,14 @@ function renderFeatured(member) {
   panel.dataset.hp = member.hpState;
   panel.dataset.id = member.id;
 
+  // Name on the left; class over race on the right, both within the name's height.
+  const plate = el("div", "plate");
   const actions = el("div", "card-actions");
   actions.appendChild(actionButton("Back to column", `Put ${member.name} back in the column`, () => setFeatured(null)));
-  panel.appendChild(actions);
-  const plate = makePlate(member);
-  plate.prepend(sheetLink(member));
+  const about = el("div", "about");
+  if (member.classes) about.appendChild(el("span", "", member.classes));
+  if (member.race) about.appendChild(el("span", "race", member.race));
+  plate.append(sheetLink(member), el("h2", "name", member.name), actions, about);
   panel.appendChild(plate);
 
   const top = el("div", "featured-top");
