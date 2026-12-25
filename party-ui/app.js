@@ -662,7 +662,6 @@ function renderFeatured(member) {
 
   panel.appendChild(makeChips([
     ["AC", String(stats.ac), { title: "Armor Class", text: "An attack hits when its total equals or beats this number. Includes equipped armor, shield and magic items, but not effects added on this page." }],
-    ["Proficiency Bonus", signed(stats.proficiencyBonus), { text: "Added to attacks, saves, skills and tools the character is proficient with, and to spell attacks and save DC. It grows with level." }],
     ["Initiative", signed(stats.initiative), {
       facts: breakdown(stats.initiative, [["DEX modifier", stats.abilities[1].mod]]),
       text: "Added to the d20 roll that sets turn order in combat.",
@@ -721,7 +720,13 @@ function renderFeatured(member) {
     row.appendChild(el("span", "skill-ability", s.ability));
     skills.appendChild(row);
   }
-  panel.appendChild(collapsible("skills", "Skills", skills));
+  const proficiency = makeChips([
+    ["Proficiency", signed(stats.proficiencyBonus), {
+      title: "Proficiency Bonus",
+      text: "Added to attacks, saves, skills and tools the character is proficient with, and to spell attacks and save DC. It grows with level.",
+    }],
+  ]);
+  panel.appendChild(collapsible("skills", "Skills", skills, { bar: [proficiency] }));
 
   if (member.spells?.length) {
     panel.appendChild(collapsible("spells", "Spells", makeSpells(member), { bar: spellChips }));
