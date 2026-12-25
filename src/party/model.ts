@@ -4,6 +4,7 @@ import { armorStealthNotes, rollNotes, type RollNote } from "./rolls.js";
 import { casterFor } from "./casting.js";
 import { characterSpells, type SpellLevel } from "./spells.js";
 import {
+  armorKind,
   calculateAc,
   ABILITY_SUBTYPE_MAP,
   calculateMaxHp,
@@ -260,18 +261,13 @@ function armorClass(char: DdbCharacter, modifiers: Record<string, DdbModifier[]>
   const override = manual(1);
   if (override !== null) return override;
 
-  const armored = (char.inventory ?? []).some((i) => i.equipped && /armor/i.test(i.definition.type ?? ""));
-  const wrongKind = armored ? "unarmored-armor-class" : "armored-armor-class";
-  const applicable = Object.fromEntries(
-    Object.entries(modifiers).map(([source, list]) => [source, list.filter((m) => m.subType !== wrongKind)]),
-  );
   const ac = calculateAc({
     ...char,
     inventory: char.inventory ?? [],
     stats: char.stats ?? [],
     bonusStats: char.bonusStats ?? [],
     overrideStats: [...(char.overrideStats ?? []).filter((s) => s.id !== 2), { id: 2, value: dexScore }],
-    modifiers: applicable,
+    modifiers,
   });
   return ac + (manual(2) ?? 0) + (manual(3) ?? 0);
 }
@@ -290,7 +286,7 @@ function movementSpeeds(char: DdbCharacter, modifiers: Record<string, DdbModifie
   const racial = extras.race?.weightSpeeds?.normal ?? {};
   const all = Object.values(modifiers).flat();
   const worn = ((char.inventory ?? []) as unknown as ItemExtras[]).filter((i) => i.equipped);
-  const unarmored = !worn.some((i) => /armor|shield/i.test(i.definition.type ?? ""));
+  const unarmored = !worn.some((i) => armorKind(i));
 
   // Armor that's too heavy slows everyone but dwarves.
   const tooHeavy = worn.some((i) => (i.definition.strengthRequirement ?? 0) > strength);

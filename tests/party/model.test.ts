@@ -137,6 +137,15 @@ describe("AC and spellcasting", () => {
     expect(s.abilities[4].save).toBe(3 + 1);
   });
 
+  it("counts armor and shields that the sheet gives no type", async () => {
+    const mail = item(1, "", {}, { armorClass: 14, armorTypeId: 2, filterType: "Armor" });
+    const shield = item(2, "", {}, { armorClass: 2, armorTypeId: 4, filterType: "Armor" });
+    expect((await stats({ inventory: [mail, shield] })).ac).toBe(14 + 2 + 2);
+    const plate = { ...item(3, "", {}, { armorClass: 18, armorTypeId: 3 }), definition: { id: 3, name: "Plate", type: null, armorClass: 18, armorTypeId: 3 } };
+    // Only the best armor counts when two are marked as equipped.
+    expect((await stats({ inventory: [plate, mail, shield] })).ac).toBe(18 + 2);
+  });
+
   it("uses Dexterity without armor, and manual changes from the sheet", async () => {
     expect((await stats({ inventory: [] })).ac).toBe(12);
     expect((await stats({ inventory: [], characterValues: [{ typeId: 3, value: 2 }] })).ac).toBe(14);

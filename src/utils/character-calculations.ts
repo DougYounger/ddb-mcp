@@ -74,45 +74,47 @@ export function calculateCurrentHp(char: DdbCharacter): number {
   return max - char.removedHitPoints;
 }
 
+export type ArmorKind = "light" | "medium" | "heavy" | "shield";
+
+const ARMOR_KINDS: Record<number, ArmorKind> = { 1: "light", 2: "medium", 3: "heavy", 4: "shield" };
+
+/**
+ * What kind of armor an item is, or null when it isn't armor. The sheet often
+ * leaves `type` empty, even on plain Scale Mail, so `armorTypeId` comes first.
+ */
+export function armorKind(item: { definition: { type?: string | null; filterType?: string | null; armorTypeId?: number | null } }): ArmorKind | null {
+  const { type, filterType, armorTypeId } = item.definition;
+  if (armorTypeId && ARMOR_KINDS[armorTypeId]) return ARMOR_KINDS[armorTypeId];
+  const text = (type ?? "").toLowerCase();
+  if (text.includes("shield")) return "shield";
+  if (!text.includes("armor")) return null;
+  const words = `${filterType ?? ""} ${text}`.toLowerCase();
+  return words.includes("heavy") ? "heavy" : words.includes("medium") ? "medium" : "light";
+}
+
 export function calculateAc(char: DdbCharacter): number {
   const dexMod = Math.floor((computeFinalAbilityScore(char.stats, char.bonusStats, char.overrideStats, char.modifiers, 2) - 10) / 2);
   const conMod = Math.floor((computeFinalAbilityScore(char.stats, char.bonusStats, char.overrideStats, char.modifiers, 3) - 10) / 2);
   const wisMod = Math.floor((computeFinalAbilityScore(char.stats, char.bonusStats, char.overrideStats, char.modifiers, 5) - 10) / 2);
 
-  // Find equipped armor and shields
+  // The best equipped armor and shield count, as on the sheet.
   let baseAc = 10;
   let armorType: "heavy" | "medium" | "light" | "none" = "none";
   let shieldBonus = 0;
+  let bestArmor = 0;
 
   for (const item of char.inventory) {
     if (!item.equipped) continue;
-
-    const itemType = item.definition.type?.toLowerCase() || "";
-    const filterType = item.definition.filterType?.toLowerCase() || "";
-
-    // Check for shield
-    if (itemType.includes("shield")) {
-      shieldBonus = item.definition.armorClass ?? 2;
-      continue;
-    }
-
-    // Check for armor
-    if (itemType.includes("armor")) {
+    const kind = armorKind(item);
+    if (kind === "shield") {
+      shieldBonus = Math.max(shieldBonus, item.definition.armorClass ?? 2);
+    } else if (kind) {
       const acValue = item.definition.armorClass ?? 10;
-
-      if (filterType.includes("heavy") || itemType.includes("heavy")) {
+      const withDex = acValue + (kind === "heavy" ? 0 : kind === "medium" ? Math.min(dexMod, 2) : dexMod);
+      if (withDex > bestArmor) {
+        bestArmor = withDex;
         baseAc = acValue;
-        armorType = "heavy";
-      } else if (filterType.includes("medium") || itemType.includes("medium")) {
-        baseAc = acValue;
-        armorType = "medium";
-      } else if (filterType.includes("light") || itemType.includes("light")) {
-        baseAc = acValue;
-        armorType = "light";
-      } else {
-        // Default to light armor if type unclear
-        baseAc = acValue;
-        armorType = "light";
+        armorType = kind;
       }
     }
   }
@@ -144,8 +146,7 @@ export function calculateAc(char: DdbCharacter): number {
 
   // Add AC modifiers from features/spells
   const acBonus = sumModifierBonuses(char.modifiers, "armor-class")
-    + sumModifierBonuses(char.modifiers, "armored-armor-class")
-    + sumModifierBonuses(char.modifiers, "unarmored-armor-class");
+    + sumModifierBonuses(char.modifiers, armorType === "none" ? "unarmored-armor-class" : "armored-armor-class");
 
   finalAc += acBonus;
 

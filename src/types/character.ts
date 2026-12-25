@@ -134,6 +134,8 @@ export interface DdbInventoryItem {
     cost: number | null;
     isHomebrew: boolean;
     armorClass?: number | null;
+    /** 1 light, 2 medium, 3 heavy, 4 shield. */
+    armorTypeId?: number | null;
     filterType?: string;
   };
   equipped: boolean;
