@@ -5,6 +5,7 @@ import { CATALOG } from "./effects.js";
 import type { HpState } from "./model.js";
 import { NotOnSheetError, type PartySource } from "./source.js";
 import { InvalidUseError, parseUseTarget } from "./uses.js";
+import { InvalidHpError, parseHpChange } from "../utils/hit-points.js";
 import type { EffectChange, PartyStateStore } from "./state.js";
 
 export interface PartyServerOptions {
@@ -182,19 +183,24 @@ export function createPartyServer(options: PartyServerOptions): Server {
       return;
     }
 
-    m = path.match(/^\/api\/campaigns\/([^/]+)\/members\/([^/]+)\/(uses|spend)$/);
+    m = path.match(/^\/api\/campaigns\/([^/]+)\/members\/([^/]+)\/(uses|spend|hp)$/);
     if (method === "POST" && m) {
       parseId(m[1]);
       const characterId = parseId(m[2]);
-      const { target, used } = (await readBody(req)) as { target?: unknown; used?: unknown };
+      const body = await readBody(req);
+      const { target, used } = body as { target?: unknown; used?: unknown };
       try {
+        if (m[3] === "hp") {
+          sendJson(res, 200, await source.changeHp(characterId, parseHpChange(body)));
+          return;
+        }
         if (m[3] === "spend") {
           sendJson(res, 200, await source.spend(characterId, parseUseTarget(target)));
           return;
         }
         await source.setUses(characterId, parseUseTarget(target), used as number);
       } catch (err) {
-        if (err instanceof InvalidUseError) throw new BadRequest(err.message);
+        if (err instanceof InvalidUseError || err instanceof InvalidHpError) throw new BadRequest(err.message);
         const status = (err as { statusCode?: number })?.statusCode;
         if (status === 403 || status === 404) {
           sendJson(res, 403, { error: "D&D Beyond refused that change, so nothing was saved. Your account may not be allowed to edit this character." });

@@ -3,12 +3,13 @@ import { characterFeatures, type FeatureGroup } from "./features.js";
 import { armorStealthNotes, rollNotes, type RollNote } from "./rolls.js";
 import { casterFor } from "./casting.js";
 import { characterSpells, type SpellLevel } from "./spells.js";
+import { hitPoints, type HitPoints } from "../utils/hit-points.js";
 import {
   armorKind,
   calculateAc,
-  ABILITY_SUBTYPE_MAP,
-  calculateMaxHp,
-  computeFinalAbilityScore,
+  abilityScore,
+  activeModifiers,
+  type ItemExtras,
   computeLevel,
 } from "../utils/character-calculations.js";
 import {
@@ -20,7 +21,7 @@ import {
 } from "../tools/character.js";
 
 /**
- * How hurt a character looks. Players never see numbers, only this.
+ * How hurt a character looks. Party cards show only this, never numbers.
  *  healthy  – full hit points
  *  hurt     – took a hit, above half
  *  bloodied – half or below
@@ -44,6 +45,8 @@ export interface PartyMember {
   level: number;
   portraitUrl: string | null;
   hpState: HpState;
+  /** The numbers, shown on the featured panel only. Absent when the sheet wasn't read. */
+  hp?: HitPoints;
   conditions: PartyCondition[];
   inspiration: boolean;
   /** Ability scores, saves and skills. Absent when the sheet wasn't read. */
@@ -70,70 +73,10 @@ interface CharacterExtras {
   customSpeeds?: Array<{ movementId: number; distance: number | null }> | null;
 }
 
-/** Extra item fields that decide whether its bonuses apply. */
-interface ItemExtras {
-  equipped: boolean;
-  isAttuned?: boolean;
-  definition: { id?: number; canEquip?: boolean; canAttune?: boolean; type?: string; strengthRequirement?: number | null };
-}
-
 /** Extra class fields for spellcasting. */
 interface CasterExtras {
   definition: { name: string; spellCastingAbilityId?: number | null };
   subclassDefinition: { spellCastingAbilityId?: number | null } | null;
-}
-
-/**
- * The sheet's modifiers without those that don't apply right now: items that
- * aren't worn or attuned, and bonuses that only count in some situations.
- */
-function activeModifiers(char: DdbCharacter): Record<string, DdbModifier[]> {
-  const items = (char.inventory ?? []) as unknown as ItemExtras[];
-  const isActive = (item: ItemExtras) =>
-    (item.equipped || item.definition.canEquip === false) && (!item.definition.canAttune || Boolean(item.isAttuned));
-
-  const active: Record<string, DdbModifier[]> = {};
-  for (const [source, list] of Object.entries(char.modifiers ?? {})) {
-    if (!Array.isArray(list)) continue;
-    active[source] = list.filter((m) => {
-      if (m.type === "bonus" && (m as { restriction?: string | null }).restriction) return false;
-      if (source !== "item") return true;
-      const owners = items.filter((i) => i.definition.id === m.componentId);
-      return owners.length === 0 || owners.some(isActive);
-    });
-  }
-  return active;
-}
-
-/** Ability score, including items that set it to a fixed value (Headband of Intellect). */
-function abilityScore(char: DdbCharacter, modifiers: Record<string, DdbModifier[]>, id: number): number {
-  const score = computeFinalAbilityScore(char.stats ?? [], char.bonusStats ?? [], char.overrideStats ?? [], modifiers, id);
-  if ((char.overrideStats ?? []).find((s) => s.id === id)?.value != null) return score;
-  const setValues = Object.values(modifiers)
-    .flat()
-    .filter((m) => m.type === "set" && m.subType === ABILITY_SUBTYPE_MAP[id])
-    .map((m) => m.value ?? 0);
-  return Math.max(score, ...setValues);
-}
-
-/**
- * Max HP including the Constitution modifier and per-level HP bonuses
- * (Tough, Hill Dwarf Toughness, Draconic Resilience). D&D Beyond's
- * baseHitPoints leaves these out.
- */
-export function partyMaxHp(char: DdbCharacter): number {
-  if (char.overrideHitPoints != null) return char.overrideHitPoints;
-  const level = computeLevel(char);
-  const modifiers = activeModifiers(char);
-  const con = abilityScore(char, modifiers, 3);
-  const conMod = Math.floor((con - 10) / 2);
-  let perLevel = 0;
-  for (const list of Object.values(modifiers)) {
-    for (const m of list) {
-      if (m.type === "bonus" && m.subType === "hit-points-per-level") perLevel += m.value ?? 0;
-    }
-  }
-  return Math.max(1, calculateMaxHp(char) + (conMod + perLevel) * level);
 }
 
 export function hpStateFor(current: number, max: number): HpState {
@@ -158,8 +101,7 @@ export function summarizeCharacter(
   subclassSpells: DdbSpell[] = [],
 ): PartyMember {
   const extras = char as unknown as CharacterExtras;
-  const max = partyMaxHp(char);
-  const current = max - (char.removedHitPoints ?? 0);
+  const hp = hitPoints(char);
   const stats = characterStats(char);
   return {
     id: char.id,
@@ -169,7 +111,8 @@ export function summarizeCharacter(
     classes: formatClasses(char),
     level: computeLevel(char),
     portraitUrl: extras.decorations?.avatarUrl || null,
-    hpState: hpStateFor(current, max),
+    hpState: hpStateFor(hp.current, hp.max),
+    hp,
     conditions: (extras.conditions ?? []).map((c) => ({
       id: c.id,
       name: CONDITION_NAMES[c.id] ?? `Condition ${c.id}`,

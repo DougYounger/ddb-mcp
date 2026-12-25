@@ -210,3 +210,16 @@ describe("spending spell slots and uses", () => {
     await new Promise<void>((r) => server.close(() => r()));
   });
 });
+
+describe("changing hit points", () => {
+  it("uses temporary hit points first and reports how hurt the character looks", async () => {
+    const { server, base } = await start(new DemoPartySource());
+    const send = async (body: unknown) => {
+      const res = await fetch(`${base}/api/campaigns/1/members/1001/hp`, { method: "POST", body: JSON.stringify(body) });
+      return { status: res.status, body: await res.json() };
+    };
+    expect(await send({ kind: "damage", amount: 35 })).toEqual({ status: 200, body: { hp: { current: 21, max: 51, temp: 0 }, hpState: "bloodied" } });
+    expect(await send({ kind: "heal", amount: 0 })).toMatchObject({ status: 400 });
+    await new Promise<void>((r) => server.close(() => r()));
+  });
+});

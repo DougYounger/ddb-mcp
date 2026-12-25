@@ -94,6 +94,7 @@ describe("updateHp", () => {
     mockClient = {
       get: vi.fn().mockResolvedValue(mockCharacter),
       getRaw: vi.fn(),
+      invalidateCache: vi.fn(),
       put: vi.fn().mockResolvedValue({}),
     } as unknown as DdbClient;
   });
@@ -106,7 +107,7 @@ describe("updateHp", () => {
 
     expect(mockClient.put).toHaveBeenCalledWith(
       expect.stringContaining("/character/v5/life/hp/damage-taken"),
-      { characterId: 123, removedHitPoints: 0 },
+      { characterId: 123, removedHitPoints: 0, temporaryHitPoints: 0 },
       ["character:123"]
     );
     expect(result.content[0].text).toContain("Healed Test Character for 10 HP");
@@ -120,7 +121,7 @@ describe("updateHp", () => {
 
     expect(mockClient.put).toHaveBeenCalledWith(
       expect.stringContaining("/character/v5/life/hp/damage-taken"),
-      { characterId: 123, removedHitPoints: 15 },
+      { characterId: 123, removedHitPoints: 15, temporaryHitPoints: 0 },
       ["character:123"]
     );
     expect(result.content[0].text).toContain("Damaged Test Character for 5 HP");
@@ -134,7 +135,8 @@ describe("updateHp", () => {
 
     expect(mockClient.put).toHaveBeenCalledWith(
       expect.anything(),
-      { characterId: 123, removedHitPoints: 45 },
+      // 40 base + 5 bonus + 2 Constitution for each of 5 levels
+      { characterId: 123, removedHitPoints: 55, temporaryHitPoints: 0 },
       expect.anything()
     );
   });
@@ -410,6 +412,7 @@ describe("updateHp with temporary HP", () => {
     mockClient = {
       get: vi.fn().mockResolvedValue(mockCharacter),
       getRaw: vi.fn(),
+      invalidateCache: vi.fn(),
       put: vi.fn().mockResolvedValue({}),
     } as unknown as DdbClient;
   });
@@ -429,7 +432,8 @@ describe("updateHp with temporary HP", () => {
     expect(result.content[0].text).toContain("(10 temp HP)");
   });
 
-  it("should not include temporaryHitPoints when tempHp is undefined", async () => {
+  it("should keep temporary HP when healing", async () => {
+    vi.mocked(mockClient.get).mockResolvedValue({ ...mockCharacter, temporaryHitPoints: 4 });
     await updateHp(mockClient, {
       characterId: 123,
       hpChange: 5,
@@ -437,7 +441,19 @@ describe("updateHp with temporary HP", () => {
 
     expect(mockClient.put).toHaveBeenCalledWith(
       expect.stringContaining("/character/v5/life/hp/damage-taken"),
-      { characterId: 123, removedHitPoints: 5 },
+      { characterId: 123, removedHitPoints: 5, temporaryHitPoints: 4 },
+      ["character:123"]
+    );
+  });
+
+  it("should take damage from temporary HP first", async () => {
+    vi.mocked(mockClient.get).mockResolvedValue({ ...mockCharacter, temporaryHitPoints: 4 });
+    await updateHp(mockClient, { characterId: 123, hpChange: -7 });
+
+    expect(mockClient.invalidateCache).toHaveBeenCalledWith("character:123");
+    expect(mockClient.put).toHaveBeenCalledWith(
+      expect.anything(),
+      { characterId: 123, removedHitPoints: 13, temporaryHitPoints: 0 },
       ["character:123"]
     );
   });

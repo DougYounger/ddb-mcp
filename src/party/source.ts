@@ -3,10 +3,11 @@ import { ENDPOINTS } from "../api/endpoints.js";
 import type { DdbCampaign, DdbCampaignCharacter2 } from "../types/api.js";
 import type { DdbCharacter, DdbSpell } from "../types/character.js";
 import { subclassSpellRequests } from "./spells.js";
-import { summarizeCharacter, type PartyMember } from "./model.js";
-import { removeCondition, setInspiration } from "../tools/character.js";
+import { hpStateFor, summarizeCharacter, type HpState, type PartyMember } from "./model.js";
+import { changeHp, removeCondition, setInspiration } from "../tools/character.js";
 import { CONDITIONS } from "./effects.js";
 import { findUses, spendOne, type UseTarget } from "./uses.js";
+import { applyHpChange, type HitPoints, type HpChange } from "../utils/hit-points.js";
 import type { SlotCount } from "../utils/spell-slots.js";
 
 export interface CampaignSummary {
@@ -32,6 +33,13 @@ export interface PartySource {
   setUses(characterId: number, target: UseTarget, used: number): Promise<void>;
   /** Spends one slot or use, counting from what the sheet says right now. */
   spend(characterId: number, target: UseTarget): Promise<SlotCount>;
+  /** Damages, heals or sets temporary hit points, counting from what the sheet says right now. */
+  changeHp(characterId: number, change: HpChange): Promise<HpResult>;
+}
+
+export interface HpResult {
+  hp: HitPoints;
+  hpState: HpState;
 }
 
 /** Thrown when an effect id isn't something a sheet can hold. */
@@ -149,6 +157,11 @@ export class DdbPartySource implements PartySource {
     const count = spendOne(summarizeCharacter(char, null), target);
     await this.saveUses(characterId, target, count.used);
     return count;
+  }
+
+  async changeHp(characterId: number, change: HpChange): Promise<HpResult> {
+    const { hp } = await changeHp(this.client, characterId, (before) => applyHpChange(before, change));
+    return { hp, hpState: hpStateFor(hp.current, hp.max) };
   }
 
   private async saveUses(characterId: number, target: UseTarget, used: number): Promise<void> {

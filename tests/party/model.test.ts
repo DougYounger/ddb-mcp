@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { hpStateFor, partyMaxHp, summarizeCharacter } from "../../src/party/model.js";
+import { hpStateFor, summarizeCharacter } from "../../src/party/model.js";
+import { calculateMaxHp } from "../../src/utils/character-calculations.js";
 import type { DdbCharacter } from "../../src/types/character.js";
 
 function char(overrides: Record<string, unknown> = {}): DdbCharacter {
@@ -37,18 +38,18 @@ describe("hpStateFor", () => {
   });
 });
 
-describe("partyMaxHp", () => {
+describe("calculateMaxHp", () => {
   it("adds the Constitution modifier per level", () => {
-    expect(partyMaxHp(char())).toBe(26 + 2 * 4);
+    expect(calculateMaxHp(char())).toBe(26 + 2 * 4);
   });
 
   it("adds per-level hit point bonuses such as Dwarven Toughness", () => {
     const modifiers = { race: [{ type: "bonus", subType: "hit-points-per-level", value: 1 }] };
-    expect(partyMaxHp(char({ modifiers }))).toBe(26 + 3 * 4);
+    expect(calculateMaxHp(char({ modifiers }))).toBe(26 + 3 * 4);
   });
 
   it("uses the override when set", () => {
-    expect(partyMaxHp(char({ overrideHitPoints: 50 }))).toBe(50);
+    expect(calculateMaxHp(char({ overrideHitPoints: 50 }))).toBe(50);
   });
 });
 

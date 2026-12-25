@@ -534,6 +534,28 @@ function makeChips(entries) {
   return chips;
 }
 
+/** Current, maximum and temporary hit points. Right-click to change them. */
+function makeHp(member) {
+  const { current, max, temp } = member.hp;
+  const chip = el("button", "chip hp");
+  chip.type = "button";
+  infoTarget(chip, "stat:HP", () => ({
+    title: "Hit Points",
+    subtitle: `${current} of ${max}`,
+    facts: [["Current", String(current)], ["Maximum", String(max)], ["Temporary", String(temp)]],
+    text: "Damage uses up temporary hit points first. Healing doesn't restore them.",
+  }));
+  chip.dataset.tipInfo = "Right-click to heal, damage or set temporary hit points.";
+  chip.addEventListener("contextmenu", (e) => openHpMenu(e, member));
+  chip.append(
+    el("span", "chip-value", `${current}/${max}`),
+    el("span", "chip-label", "HP"),
+    el("span", `chip-value hp-temp${temp > 0 ? " active" : ""}`, String(temp)),
+    el("span", "chip-label", "Temp"),
+  );
+  return chip;
+}
+
 const LEVEL_NAMES = ["Cantrips", "1st Level", "2nd Level", "3rd Level", "4th Level", "5th Level", "6th Level", "7th Level", "8th Level", "9th Level"];
 
 /** More uses than this show as a count alone, such as a pool of 35 points. */
@@ -660,7 +682,7 @@ function renderFeatured(member) {
   if (!stats) return panel;
 
   // Beside the portrait, above the lamps and effects.
-  portrait.after(makeChips([
+  const numbers = makeChips([
     ["AC", String(stats.ac), { title: "Armor Class", text: "An attack hits when its total equals or beats this number. Includes equipped armor, shield and magic items, but not effects added on this page." }],
     ["Initiative", signed(stats.initiative), {
       facts: breakdown(stats.initiative, [["DEX modifier", stats.abilities[1].mod]]),
@@ -670,7 +692,9 @@ function renderFeatured(member) {
       facts: [["Squares", String(Math.floor(s.feet / 5))], ["With Dash", `${s.feet * 2} ft`]],
       text: "How far the character can move on their turn.",
     }]),
-  ]));
+  ]);
+  if (member.hp) numbers.prepend(makeHp(member));
+  portrait.after(numbers);
   const spellChips = stats.spellcasting.map((s) => {
     // Name the class only when there is more than one to tell apart.
     const prefix = stats.spellcasting.length > 1 ? `${s.className} ` : "";
@@ -1371,6 +1395,84 @@ async function spendUse(memberId, target) {
       ? levels.flatMap((l) => l.spells).find((s) => s.cast.uses?.id === target.id)?.cast.uses
       : target.kind === "pact" ? level?.pactSlots : level?.slots;
     if (count) count.used = used;
+  } finally {
+    state.changes++;
+    state.casting = false;
+    render();
+  }
+}
+
+/** Opens the right-click menu for hit points: a number, then buttons that apply it right away. */
+function openHpMenu(event, member) {
+  event.preventDefault();
+  if (state.casting) return;
+  hideTooltip();
+  closePicker();
+  const opener = document.activeElement;
+  const form = el("form", "cast-form");
+  const amount = el("input", "hp-amount");
+  Object.assign(amount, { type: "number", min: 0, max: 9999, step: 1, inputMode: "numeric", placeholder: "0" });
+  amount.setAttribute("aria-label", "Hit points");
+  const problem = el("p", "cast-problem");
+  problem.setAttribute("role", "alert");
+
+  const apply = async (kind) => {
+    if (state.casting) return;
+    const value = amount.valueAsNumber;
+    if (!Number.isInteger(value) || value < (kind === "temp" ? 0 : 1) || value > 9999) {
+      problem.textContent = "Enter a whole number first.";
+      amount.focus();
+      return;
+    }
+    if (state.unsaved.size > 0) {
+      problem.textContent = "Still saving your last change. Try again in a moment.";
+      return;
+    }
+    problem.textContent = "";
+    for (const button of buttons) button.disabled = true;
+    try {
+      await changeHp(member.id, { kind, amount: value });
+      closeRollMenu();
+    } catch (err) {
+      problem.textContent = err.message;
+      for (const button of buttons) button.disabled = false;
+    }
+  };
+  const buttons = [["damage", "Damage"], ["heal", "Heal"], ["temp", "Set Temp"]].map(([kind, name]) => {
+    const button = el("button", `cast-go hp-${kind}`, name);
+    button.type = "button";
+    button.addEventListener("click", () => apply(kind));
+    return button;
+  });
+  const row = el("div", "hp-buttons");
+  row.append(...buttons);
+  form.append(amount, problem, row);
+  // Enter could mean any of the three, so it only moves on to the buttons.
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    buttons[0].focus();
+  });
+
+  showMenu(event, "Hit Points", [form], "dialog");
+  els.rollMenu.onkeydown = (e) => {
+    if (e.key !== "Escape") return;
+    closeRollMenu();
+    opener?.focus?.({ preventScroll: true });
+  };
+  amount.focus({ preventScroll: true });
+}
+
+/** Saves a hit point change on the D&D Beyond sheet, then shows the new numbers. */
+async function changeHp(memberId, hpChange) {
+  state.casting = true;
+  state.changes++;
+  try {
+    const result = await api(`/api/campaigns/${state.campaignId}/members/${memberId}/hp`, {
+      method: "POST",
+      body: JSON.stringify(hpChange),
+    });
+    const member = state.members.find((m) => m.id === memberId);
+    if (member) Object.assign(member, result);
   } finally {
     state.changes++;
     state.casting = false;

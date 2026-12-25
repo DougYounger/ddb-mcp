@@ -167,7 +167,7 @@ export function createMcpServer(options: CreateMcpServerOptions = {}): {
     // Register character write tools
     server.tool(
       "update_hp",
-      "Update a character's hit points (positive = heal, negative = damage). Optionally set temporary HP.",
+      "Update a character's hit points (positive = heal, negative = damage). Damage comes off temporary HP first. Optionally set temporary HP.",
       {
         characterId: z.coerce.number().describe("The character ID"),
         hpChange: z
@@ -176,7 +176,7 @@ export function createMcpServer(options: CreateMcpServerOptions = {}): {
         tempHp: z
           .coerce.number()
           .optional()
-          .describe("Set temporary hit points to this value"),
+          .describe("Set temporary hit points to this value. The damage then comes off regular hit points only."),
       },
       MUTATING,
       async (params) =>

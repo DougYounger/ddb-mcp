@@ -1,11 +1,12 @@
-import type { CharacterStats, PartyMember } from "./model.js";
+import { hpStateFor, type CharacterStats, type PartyMember } from "./model.js";
+import { applyHpChange, type HpChange } from "../utils/hit-points.js";
 import type { RollNote } from "./rolls.js";
 import type { FeatureGroup, PartyFeature } from "./features.js";
 import { spellCast, type CastDefinition, type Caster } from "./casting.js";
 import { findUses, spendOne, type UseTarget } from "./uses.js";
 import type { SlotCount } from "../utils/spell-slots.js";
 import type { PartySpell, SpellDetails, SpellLevel } from "./spells.js";
-import { sheetTarget, type CampaignSummary, type PartySource } from "./source.js";
+import { sheetTarget, type CampaignSummary, type HpResult, type PartySource } from "./source.js";
 
 const DWARVEN_RESILIENCE: RollNote = { mode: "advantage", source: "Dwarven Resilience", when: "Against poison" };
 const PLATE: RollNote = { mode: "disadvantage", source: "Plate", when: null };
@@ -149,6 +150,7 @@ const DEMO_FEATURES: FeatureGroup[] = [
 /** Made-up party for trying the display without a D&D Beyond login. */
 const DEMO: PartyMember[] = [
   { id: 1001, name: "Brannoc Ironvow", player: "demo", race: "Hill Dwarf", classes: "Cleric 6", level: 6, portraitUrl: null, hpState: "healthy", conditions: [], inspiration: false,
+    hp: { current: 51, max: 51, temp: 5 },
     stats: demoStats([14, 10, 16, 10, 17, 12], [5, 6], { Insight: "proficient", Medicine: "proficient", Religion: "proficient", History: "proficient" }),
     spells: DEMO_SPELLS, features: DEMO_FEATURES },
   { id: 1002, name: "Sela Windmere", player: "demo", race: "Wood Elf", classes: "Ranger 6", level: 6, portraitUrl: null, hpState: "hurt", conditions: [], inspiration: true },
@@ -187,5 +189,13 @@ export class DemoPartySource implements PartySource {
     const count = spendOne(member, target);
     findUses(member, target, count.used).used = count.used;
     return count;
+  }
+
+  async changeHp(characterId: number, change: HpChange): Promise<HpResult> {
+    const member = this.party.find((m) => m.id === characterId);
+    if (!member?.hp) throw new Error("Unknown character");
+    member.hp = applyHpChange(member.hp, change);
+    member.hpState = hpStateFor(member.hp.current, member.hp.max);
+    return { hp: member.hp, hpState: member.hpState };
   }
 }

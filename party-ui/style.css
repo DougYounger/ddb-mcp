@@ -434,7 +434,12 @@ body.demo .title::after {
 .featured-top:not(:has(.abilities)) { grid-template-rows: 300px 0 0; row-gap: 0; }
 
 .featured-top .portrait { grid-row: 1 / 4; align-self: start; }
-.featured-top .chips { grid-column: 2 / -1; align-items: center; margin: 0; }
+.featured-top .chips { grid-column: 2 / -1; align-items: center; gap: 6px; margin: 0; }
+.featured-top .chip { gap: 6px; padding: 4px 10px; }
+.chip.hp { border-color: var(--blood); }
+.chip.hp .chip-value { color: var(--blood); }
+.chip.hp .hp-temp { margin-left: 4px; color: var(--ink-soft); }
+.chip.hp .hp-temp.active { color: #1f5f8a; }
 .featured-top + .section { margin-top: 16px; }
 .featured-top .abilities { grid-column: 2 / -1; }
 
@@ -1060,6 +1065,11 @@ body { --dice-height: min(460px, 60vh); }
 .cast-go small { flex: none; margin-left: auto; font-weight: normal; }
 .attack-row { display: flex; gap: 6px; }
 .attack-row .cast-go:first-child { flex: 1; justify-content: center; }
+.hp-amount { width: 100%; padding: 6px 10px; font: inherit; font-size: 22px; font-weight: bold; text-align: center; color: var(--ink); background: rgba(255, 255, 255, 0.45); border: 1px solid rgba(91, 69, 50, 0.5); border-radius: 6px; }
+.hp-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.hp-buttons .cast-go { justify-content: center; padding: 7px 0; }
+.cast-go.hp-heal { background: #1f6a37; border-color: #12421f; }
+.cast-go.hp-temp { background: #1f5f8a; border-color: #123a55; }
 .cast-mode { align-items: center; justify-content: center; width: 44px; padding: 7px 0; background: rgba(255, 255, 255, 0.35); border-color: rgba(91, 69, 50, 0.5); }
 .cast-mode.advantage { color: #1f7a3c; }
 .cast-mode.disadvantage { color: var(--blood); }

@@ -59,14 +59,67 @@ export function computeFinalAbilityScore(
 }
 
 export function computeLevel(char: DdbCharacter): number {
-  return char.classes.reduce((sum, cls) => sum + cls.level, 0);
+  return (char.classes ?? []).reduce((sum, cls) => sum + cls.level, 0);
 }
 
+/** Extra item fields that decide whether its bonuses apply. */
+export interface ItemExtras {
+  equipped: boolean;
+  isAttuned?: boolean;
+  definition: { id?: number; canEquip?: boolean; canAttune?: boolean; type?: string; strengthRequirement?: number | null };
+}
+
+/**
+ * The sheet's modifiers without those that don't apply right now: items that
+ * aren't worn or attuned, and bonuses that only count in some situations.
+ */
+export function activeModifiers(char: DdbCharacter): Record<string, DdbModifier[]> {
+  const items = (char.inventory ?? []) as unknown as ItemExtras[];
+  const isActive = (item: ItemExtras) =>
+    (item.equipped || item.definition.canEquip === false) && (!item.definition.canAttune || Boolean(item.isAttuned));
+
+  const active: Record<string, DdbModifier[]> = {};
+  for (const [source, list] of Object.entries(char.modifiers ?? {})) {
+    if (!Array.isArray(list)) continue;
+    active[source] = list.filter((m) => {
+      if (m.type === "bonus" && (m as { restriction?: string | null }).restriction) return false;
+      if (source !== "item") return true;
+      const owners = items.filter((i) => i.definition.id === m.componentId);
+      return owners.length === 0 || owners.some(isActive);
+    });
+  }
+  return active;
+}
+
+/** Ability score, including items that set it to a fixed value (Headband of Intellect). */
+export function abilityScore(char: DdbCharacter, modifiers: Record<string, DdbModifier[]>, id: number): number {
+  const score = computeFinalAbilityScore(char.stats ?? [], char.bonusStats ?? [], char.overrideStats ?? [], modifiers, id);
+  if ((char.overrideStats ?? []).find((s) => s.id === id)?.value != null) return score;
+  const setValues = Object.values(modifiers)
+    .flat()
+    .filter((m) => m.type === "set" && m.subType === ABILITY_SUBTYPE_MAP[id])
+    .map((m) => m.value ?? 0);
+  return Math.max(score, ...setValues);
+}
+
+/**
+ * Max HP including the Constitution modifier and per-level HP bonuses
+ * (Tough, Hill Dwarf Toughness, Draconic Resilience). D&D Beyond's
+ * baseHitPoints leaves these out.
+ */
 export function calculateMaxHp(char: DdbCharacter): number {
-  const base = char.baseHitPoints;
-  const bonus = char.bonusHitPoints ?? 0;
-  const override = char.overrideHitPoints;
-  return override ?? (base + bonus);
+  if (char.overrideHitPoints != null) return char.overrideHitPoints;
+  const level = computeLevel(char);
+  const modifiers = activeModifiers(char);
+  const con = abilityScore(char, modifiers, 3);
+  const conMod = Math.floor((con - 10) / 2);
+  let perLevel = 0;
+  for (const list of Object.values(modifiers)) {
+    for (const m of list) {
+      if (m.type === "bonus" && m.subType === "hit-points-per-level") perLevel += m.value ?? 0;
+    }
+  }
+  return Math.max(1, char.baseHitPoints + (char.bonusHitPoints ?? 0) + (conMod + perLevel) * level);
 }
 
 export function calculateCurrentHp(char: DdbCharacter): number {

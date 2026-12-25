@@ -16,6 +16,7 @@ import { getKnownCharacters } from "./known-characters.js";
 import { fuzzyMatch, levenshteinDistance } from "../utils/fuzzy-match.js";
 import { limitedUseTotal, type UsesByLevel } from "../utils/limited-use.js";
 import { currentPactSlots, spellSlots } from "../utils/spell-slots.js";
+import { applyHpChange, hitPoints, type HitPoints, type HpChange } from "../utils/hit-points.js";
 import { ABILITY_NAMES, ABILITY_SUBTYPE_MAP, calculateAbilityModifier, sumModifierBonuses, computeFinalAbilityScore, computeLevel, calculateMaxHp, calculateCurrentHp, calculateAc } from "../utils/character-calculations.js";
 
 interface GetCharacterParams {
@@ -1113,47 +1114,38 @@ interface UpdateHpParams {
   tempHp?: number;
 }
 
+/** Changes hit points, counting from what the sheet says right now, and saves them. */
+export async function changeHp(
+  client: DdbClient,
+  characterId: number,
+  change: (before: HitPoints) => HitPoints
+): Promise<{ character: DdbCharacter; hp: HitPoints }> {
+  const key = `character:${characterId}`;
+  client.invalidateCache(key);
+  const character = await client.get<DdbCharacter>(ENDPOINTS.character.get(characterId), key, 60_000);
+  const hp = change(hitPoints(character));
+  await client.put(
+    ENDPOINTS.character.updateHp(),
+    { characterId, removedHitPoints: hp.max - hp.current, temporaryHitPoints: hp.temp },
+    [key]
+  );
+  return { character, hp };
+}
+
 export async function updateHp(
   client: DdbClient,
   params: UpdateHpParams
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const character = await client.get<DdbCharacter>(
-    ENDPOINTS.character.get(params.characterId),
-    `character:${params.characterId}`,
-    60_000
-  );
-
-  const newRemovedHp = Math.max(
-    0,
-    Math.min(
-      calculateMaxHp(character),
-      character.removedHitPoints - params.hpChange
-    )
-  );
-
-  const putBody: { characterId: number; removedHitPoints: number; temporaryHitPoints?: number } = {
-    characterId: params.characterId,
-    removedHitPoints: newRemovedHp,
-  };
-
-  if (params.tempHp !== undefined) {
-    putBody.temporaryHitPoints = params.tempHp;
-  }
-
-  await client.put(
-    ENDPOINTS.character.updateHp(),
-    putBody,
-    [`character:${params.characterId}`]
-  );
+  const change: HpChange = { kind: params.hpChange < 0 ? "damage" : "heal", amount: Math.abs(params.hpChange) };
+  const { character, hp } = await changeHp(client, params.characterId, (before) => {
+    // With tempHp given, that is what's left afterwards, so none of it absorbs the damage.
+    if (params.tempHp === undefined) return applyHpChange(before, change);
+    return { ...applyHpChange({ ...before, temp: 0 }, change), temp: params.tempHp };
+  });
 
   const action = params.hpChange > 0 ? "Healed" : "Damaged";
-  const amount = Math.abs(params.hpChange);
-  const newCurrent = calculateMaxHp(character) - newRemovedHp;
-
-  let text = `${action} ${character.name} for ${amount} HP. Current HP: ${newCurrent}/${calculateMaxHp(character)}`;
-  if (params.tempHp !== undefined) {
-    text += ` (${params.tempHp} temp HP)`;
-  }
+  let text = `${action} ${character.name} for ${change.amount} HP. Current HP: ${hp.current}/${hp.max}`;
+  if (params.tempHp !== undefined || hp.temp > 0) text += ` (${hp.temp} temp HP)`;
 
   return {
     content: [
