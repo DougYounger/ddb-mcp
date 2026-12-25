@@ -101,18 +101,20 @@ const DEMO_ROLLS: Record<string, Partial<CastDefinition>> = {
 
 const DEMO_SAVES: Record<string, string> = { "Sacred Flame": "DEX", "Spirit Guardians": "WIS", "Toll the Dead": "WIS" };
 
-/** Builds a level from names; "*" marks always prepared, "C" concentration and "R" ritual. */
+/** Builds a level from names; "*" marks always prepared, "C" concentration, "R" ritual, "b" bonus action and "r" reaction. */
 function demoLevel(level: number, slots: [total: number, used: number] | null, names: string[]): SpellLevel {
   const spells: PartySpell[] = names.map((entry) => {
     const [name, flags = ""] = entry.split("|");
     const rolls = DEMO_ROLLS[name];
+    const quick = flags.includes("b") ? "bonus" : flags.includes("r") ? "reaction" : null;
     const def = { name, level, description: "", ...rolls } as CastDefinition;
     return {
       name,
       concentration: flags.includes("C"),
       ritual: flags.includes("R"),
+      quick,
       alwaysPrepared: flags.includes("*"),
-      details: DEMO_DETAILS[name] ?? { ...DEMO_FALLBACK, save: DEMO_SAVES[name] ?? null, attackRoll: Boolean(rolls?.requiresAttackRoll) },
+      details: DEMO_DETAILS[name] ?? { ...DEMO_FALLBACK, castingTime: quick ? `1 ${quick === "bonus" ? "bonus action" : quick}` : "1 action", save: DEMO_SAVES[name] ?? null, attackRoll: Boolean(rolls?.requiresAttackRoll) },
       cast: { ...spellCast(def, { className: "Cleric" }, [1, 2, 3].filter((l) => l >= level), DEMO_CASTER), usesSlot: level > 0, baseLevel: level, uses: null },
     };
   });
@@ -121,9 +123,9 @@ function demoLevel(level: number, slots: [total: number, used: number] | null, n
 
 const DEMO_SPELLS: SpellLevel[] = [
   demoLevel(0, null, ["Guidance|C", "Light", "Sacred Flame", "Spare the Dying", "Toll the Dead"]),
-  demoLevel(1, [4, 1], ["Bane|C*", "Bless|C", "Cure Wounds", "Detect Magic|CR", "False Life|*", "Guiding Bolt", "Healing Word"]),
-  demoLevel(2, [3, 0], ["Aid", "Gentle Repose|R*", "Ray of Enfeeblement|C*", "Spiritual Weapon"]),
-  demoLevel(3, [3, 2], ["Dispel Magic", "Revivify|*", "Spirit Guardians|C", "Vampiric Touch|C*"]),
+  demoLevel(1, [4, 1], ["Bane|C*", "Bless|C", "Cure Wounds", "Detect Magic|CR", "False Life|*", "Guiding Bolt", "Healing Word|b", "Shield of Faith|Cb"]),
+  demoLevel(2, [3, 0], ["Aid", "Gentle Repose|R*", "Ray of Enfeeblement|C*", "Spiritual Weapon|b"]),
+  demoLevel(3, [3, 2], ["Counterspell|r", "Dispel Magic", "Revivify|*", "Spirit Guardians|C", "Vampiric Touch|C*"]),
 ];
 
 function demoFeature(name: string, origin: string, description: string, uses: { total: number; used: number; resets: string } | null = null): PartyFeature {

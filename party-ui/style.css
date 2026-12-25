@@ -729,8 +729,11 @@ body.demo .title::after {
 .pip:hover, .pip:focus-visible { opacity: 1; box-shadow: 0 0 0 2px #c99a3a; outline: none; }
 
 .spell-names { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Room for the icons above each spell. */
+.spells .spell-names { gap: 18px 12px; padding-top: 9px; }
 
 .spell {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -747,14 +750,13 @@ body.demo .title::after {
 .spell.concentrating { color: #0e2a42; background: var(--info); border-color: #2f6f9f; box-shadow: 0 0 8px 1px rgba(47, 127, 191, 0.75); }
 .spell.concentrating[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--blood), 0 0 10px 3px rgba(47, 127, 191, 0.75); }
 
-.spell-tag {
-  padding: 0 4px;
-  font-size: 11px;
-  font-weight: bold;
-  color: var(--parchment);
-  background: var(--ink-soft);
-  border-radius: 3px;
-}
+/* Icons over the top right corner of a spell's button. */
+.spell-badges { position: absolute; top: -16px; right: -7px; display: flex; gap: 1px; pointer-events: none; }
+.spell-badge { display: grid; place-items: center; width: 20px; height: 20px; color: var(--parchment); background: #2a1e15; border: 1px solid var(--gold); border-radius: 50%; }
+.spell-badge .icon { width: 14px; height: 14px; }
+.spell-badge.brain { color: var(--info); }
+.spell-badge.extra-time { color: var(--gold-bright); }
+.spell-badge.shield-reflect { color: var(--bad); }
 
 .features .spell-level-name { margin-bottom: 6px; }
 

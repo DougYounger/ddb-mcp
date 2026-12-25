@@ -8,6 +8,8 @@ export interface PartySpell {
   name: string;
   concentration: boolean;
   ritual: boolean;
+  /** Set when it isn't cast as a normal action. */
+  quick: "bonus" | "reaction" | null;
   /** Prepared for free, such as Cleric domain spells. */
   alwaysPrepared: boolean;
   details: SpellDetails;
@@ -49,6 +51,7 @@ interface DefinitionExtras {
 const ACTIVATION: Record<number, string> = {
   1: "action", 2: "no action", 3: "bonus action", 4: "reaction", 6: "minute", 7: "hour", 8: "special",
 };
+const QUICK: Record<number, PartySpell["quick"]> = { 3: "bonus", 4: "reaction" };
 const COMPONENTS: Record<number, string> = { 1: "V", 2: "S", 3: "M" };
 
 const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? "" : "s"}`;
@@ -170,6 +173,7 @@ export function characterSpells(char: DdbCharacter, subclassSpells: DdbSpell[] =
       name: def.name,
       concentration: Boolean(def.concentration),
       ritual: Boolean(def.ritual),
+      quick: QUICK[def.activation?.activationType ?? 0] ?? null,
       alwaysPrepared: def.level > 0 && (alwaysPrepared || Boolean(known?.alwaysPrepared)),
       details: spellDetails(def),
       cast,

@@ -85,6 +85,13 @@ describe("spell details", () => {
     });
   });
 
+  it("tells bonus actions and reactions from other casting times", () => {
+    const quick = (activationType: number) =>
+      characterSpells(char({ classSpells: [] }), [spell("X", 1, { definition: { name: "X", level: 1, activation: { activationTime: 1, activationType } } })])
+        .find((l) => l.level === 1)!.spells[0].quick;
+    expect([1, 3, 4, 6].map(quick)).toEqual([null, "bonus", "reaction", null]);
+  });
+
   it("keeps a reaction's trigger, and copes with missing fields", () => {
     expect(details({
       activation: { activationTime: 1, activationType: 4 }, castingTimeDescription: "which you take when hit",

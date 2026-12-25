@@ -597,6 +597,26 @@ function makeSlots(member, count, target, label, what) {
   return slots;
 }
 
+/** Icons on a spell's corner: how it is cast, then concentration and ritual. Null when it has none. */
+function spellBadges(spell) {
+  const shown = [
+    spell.quick === "bonus" && ["extra-time", "Bonus action"],
+    spell.quick === "reaction" && ["shield-reflect", "Reaction"],
+    spell.concentration && ["brain", "Concentration"],
+    spell.ritual && ["spell-book", "Ritual"],
+  ].filter(Boolean);
+  if (shown.length === 0) return null;
+  const badges = el("span", "spell-badges");
+  for (const [icon, name] of shown) {
+    const badge = el("span", `spell-badge ${icon}`);
+    badge.setAttribute("role", "img");
+    badge.setAttribute("aria-label", name);
+    badge.appendChild(svgIcon(icon));
+    badges.appendChild(badge);
+  }
+  return badges;
+}
+
 function makeSpells(member) {
   const list = el("div", "spells");
   for (const { level, slots, pactSlots, spells } of member.spells) {
@@ -616,8 +636,8 @@ function makeSpells(member) {
       infoTarget(item, `spell:${spell.name}`, () => spellInfo(spell, level, member));
       item.dataset.tipInfo = `${concentrating ? "Concentrating on this. " : ""}Click for the full description. Right-click to cast.`;
       item.addEventListener("contextmenu", (e) => openCastMenu(e, member, spell, level));
-      if (spell.concentration) item.appendChild(el("abbr", "spell-tag", "C"));
-      if (spell.ritual) item.appendChild(el("abbr", "spell-tag", "R"));
+      const badges = spellBadges(spell);
+      if (badges) item.appendChild(badges);
       names.appendChild(item);
     }
     if (spells.length === 0) names.appendChild(el("span", "spells-none", "Nothing prepared"));
